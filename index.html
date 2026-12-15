@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0d1117">
+<meta name="robots" content="noindex,nofollow">
+<title>Area 1 - Draft concept</title>
+<style>
+:root{--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}html,body{margin:0;height:100%;background:#0d1117;color:#eef2f6;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+html{position:fixed;inset:0;overscroll-behavior:none}body{position:fixed;inset:0;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+#wrap{display:flex;flex-direction:column;height:100%}
+#game{position:relative;flex:1;min-height:0;overflow:hidden}
+#c{display:block;width:100%;height:100%;cursor:crosshair}
+#footer{height:calc(44px + var(--sab));flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 calc(18px + var(--sar)) var(--sab) calc(18px + var(--sal));background:#0d1117;color:#9aa7b4;font-size:22px;border-top:1px solid #222a33}
+#footer b{color:#d6dde4;font-weight:600}
+.plate{position:absolute;background:rgba(10,14,20,.76);border-radius:10px;padding:8px 14px;font-size:23px;line-height:1.2;font-weight:600;color:#f2f5f8;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+#elevP{left:calc(16px + var(--sal));top:calc(14px + var(--sat))}
+#hpP{right:calc(16px + var(--sar));top:calc(14px + var(--sat));display:flex;align-items:center;gap:12px}
+#hpBar{width:220px;height:16px;border-radius:8px;background:rgba(255,255,255,.15);overflow:hidden}#hpFill{height:100%;width:100%;background:linear-gradient(90deg,#4fbf55,#8fd96a);transition:width .15s}
+#ammoP{right:calc(16px + var(--sar));bottom:16px;display:flex;align-items:baseline;gap:10px}#ammoNum{font-size:44px;font-weight:800}#ammoRes{font-size:24px;color:#c9d2dc}#ammoP small{font-size:22px;color:#c9d2dc;letter-spacing:.06em}
+#killsP{left:calc(16px + var(--sal));bottom:16px}
+#reloadMsg{position:absolute;left:50%;top:62%;transform:translateX(-50%);opacity:0;transition:opacity .2s}
+#fps{right:calc(16px + var(--sar));top:calc(70px + var(--sat))}
+#reticle{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border:2px solid rgba(255,255,255,.75);border-radius:50%;pointer-events:none;transition:all .12s;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+#reticle:after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#fff;border-radius:50%}
+#reticle.aim{width:22px;height:22px;margin:-11px 0 0 -11px;border-color:#fff}
+#hitmark{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;opacity:0;transition:opacity .08s}
+#hitmark:before,#hitmark:after{content:"";position:absolute;left:50%;top:0;width:3px;height:100%;margin-left:-1.5px;background:#fff;transform:rotate(45deg)}#hitmark:after{transform:rotate(-45deg)}
+#hitmark.head:before,#hitmark.head:after{background:#ff6a4d}
+#dmg{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(160,0,0,0) 55%,rgba(160,0,0,.55) 100%)}
+#toast{position:absolute;left:50%;top:18px;transform:translateX(-50%);opacity:0;transition:opacity .3s}
+.screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(9,13,19,.55);z-index:5;padding:var(--sat) var(--sar) 0 var(--sal)}
+.panel{background:rgba(10,14,20,.86);border-radius:18px;padding:28px 34px;max-width:880px;width:calc(100% - 40px);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.panel h1{margin:0 0 4px;font-size:46px;letter-spacing:.12em}.panel .sub{color:#aab6c2;font-size:22px;margin-bottom:18px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:22px;font-size:20px;line-height:1.55}.cols h3{margin:0 0 6px;font-size:22px;color:#e8c46a}
+.cols kbd{display:inline-block;min-width:30px;padding:1px 8px;margin:0 1px;border-radius:6px;background:#26303b;border-bottom:3px solid #11161c;font:600 17px -apple-system,Helvetica,Arial;color:#fff;text-align:center}
+.ctl{line-height:2.05}
+.row{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:22px;flex-wrap:wrap}
+.big{appearance:none;border:0;cursor:pointer;font:800 28px -apple-system,Helvetica,Arial;color:#1a1306;background:linear-gradient(#ffd36b,#f0a92c);padding:18px 46px;border-radius:999px;box-shadow:0 7px 0 #a8661a,0 12px 24px rgba(0,0,0,.4);transition:transform .06s,box-shadow .06s}
+.big:active{transform:translateY(5px);box-shadow:0 2px 0 #a8661a,0 5px 12px rgba(0,0,0,.4)}
+.qbtns{display:flex;gap:8px;align-items:center;font-size:20px;color:#aab6c2}.qbtns button{appearance:none;border:2px solid #3a4652;background:#18202a;color:#dfe6ec;font:600 18px -apple-system,Helvetica,Arial;padding:8px 14px;border-radius:10px;cursor:pointer}.qbtns button.on{border-color:#f0a92c;color:#ffd36b}
+.hidden{display:none!important}
+.touch-only{display:none}
+/* ---------- touch version ---------- */
+.touch .touch-only{display:block}.touch .kb-only{display:none!important}
+.touch #killsP{left:calc(16px + var(--sal));top:calc(66px + var(--sat));bottom:auto}
+.touch #ammoP{right:calc(16px + var(--sar));top:calc(66px + var(--sat));bottom:auto}
+.touch #footer{height:calc(38px + var(--sab))}
+.touch #c{cursor:default}
+#touch{position:absolute;inset:0;z-index:3}
+#moveZone,#lookZone{position:absolute;top:0;bottom:0;width:50%;touch-action:none}
+#moveZone{left:0}#lookZone{right:0}
+#stick{--sx:calc(var(--sal) + 112px);--sy:calc(100% - 100px);position:absolute;left:var(--sx);top:var(--sy);width:0;height:0;pointer-events:none}
+#stickBase{position:absolute;left:-66px;top:-66px;width:132px;height:132px;border-radius:50%;background:rgba(10,14,20,.42);border:3px solid rgba(255,255,255,.38);box-shadow:inset 0 0 0 8px rgba(255,255,255,.05)}
+#stickKnob{position:absolute;left:50%;top:50%;width:68px;height:68px;margin:-34px 0 0 -34px;border-radius:50%;background:linear-gradient(#f4f6f8,#b9c2cc);box-shadow:0 5px 0 #6c7782,0 8px 14px rgba(0,0,0,.4)}
+#stick.run #stickKnob{background:linear-gradient(#ffd36b,#f0a92c);box-shadow:0 5px 0 #a8661a,0 8px 14px rgba(0,0,0,.4)}
+#btns{position:absolute;right:calc(var(--sar) + 22px);bottom:20px;width:240px;height:210px;pointer-events:none}
+.tbtn{position:absolute;appearance:none;-webkit-appearance:none;border:0;border-radius:50%;padding:0;margin:0;pointer-events:auto;touch-action:none;cursor:pointer;font:800 22px -apple-system,Helvetica,Arial;letter-spacing:.03em;color:#1a1306;background:linear-gradient(#ffd36b,#f0a92c);box-shadow:0 7px 0 #a8661a,0 12px 20px rgba(0,0,0,.4);transition:transform .05s,box-shadow .05s;-webkit-user-select:none;user-select:none}
+.tbtn.down{transform:translateY(5px);box-shadow:0 2px 0 #a8661a,0 5px 10px rgba(0,0,0,.4)}
+#bShoot{right:0;bottom:8px;width:112px;height:112px;font-size:23px;color:#fff;background:linear-gradient(#ff8a5c,#e0452a);box-shadow:0 7px 0 #8d2411,0 12px 20px rgba(0,0,0,.4)}
+#bShoot.down{box-shadow:0 2px 0 #8d2411,0 5px 10px rgba(0,0,0,.4)}
+#bAim{right:128px;bottom:12px;width:92px;height:92px}
+#bAim.on{background:linear-gradient(#a6e884,#4fbf55);box-shadow:0 7px 0 #2f7a33,0 12px 20px rgba(0,0,0,.4)}
+#bAim.on.down{box-shadow:0 2px 0 #2f7a33,0 5px 10px rgba(0,0,0,.4)}
+#bReload{right:20px;bottom:134px;width:72px;height:72px;font-size:15px;letter-spacing:0;background:linear-gradient(#dfe6ec,#aab6c2);box-shadow:0 6px 0 #5f6b77,0 10px 16px rgba(0,0,0,.4)}
+#bReload.down{box-shadow:0 2px 0 #5f6b77,0 4px 8px rgba(0,0,0,.4)}
+#rotate{position:fixed;inset:0;z-index:100;background:#0d1117;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px}
+html.rotate #rotate{display:flex}
+#rotate .ph{width:64px;height:110px;border:6px solid #e8c46a;border-radius:16px;margin-bottom:28px;animation:turn 2.4s ease-in-out infinite}
+@keyframes turn{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#rotate h2{margin:0 0 8px;font-size:32px}#rotate p{margin:0;font-size:22px;color:#aab6c2}
+.dragnote{color:#aab6c2;font-size:18px;margin-top:8px}
+@media (max-height:520px){
+ .panel{padding:14px 24px;border-radius:16px}.panel h1{font-size:30px;letter-spacing:.1em}.panel .sub{font-size:18px;margin-bottom:8px}
+ .cols{font-size:17px;gap:14px;line-height:1.45}.cols h3{font-size:19px;margin-bottom:2px}.ctl{line-height:1.95}
+ .cols kbd{font-size:15px;padding:0 7px}
+ .big{font-size:24px;padding:12px 40px;box-shadow:0 5px 0 #a8661a,0 9px 18px rgba(0,0,0,.4)}
+ .row{margin-top:10px}.qbtns{font-size:18px}.qbtns button{font-size:16px;padding:6px 12px}
+}
+#loadMsg{font-size:24px;color:#cfd8e1}
+</style></head><body>
+<div id="wrap">
+ <div id="game">
+  <canvas id="c"></canvas>
+  <div class="plate" id="elevP"><span id="elev">AREA 1</span></div>
+  <div class="plate" id="hpP"><span>HP</span><div id="hpBar"><div id="hpFill"></div></div><span id="hpNum">100</span></div>
+  <div class="plate" id="killsP"><span id="kills">Zombies down: 0</span></div>
+  <div class="plate" id="ammoP"><span id="ammoNum">12</span><span id="ammoRes">/ 48</span><small>PISTOL</small></div>
+  <div class="plate" id="reloadMsg">Reloading</div>
+  <div class="plate hidden" id="fps">0 fps</div>
+  <div class="plate" id="toast"></div>
+  <div id="reticle"></div><div id="hitmark"></div><div id="dmg"></div>
+  <div id="touch" class="hidden">
+   <div id="moveZone"></div><div id="lookZone"></div>
+   <div id="stick"><div id="stickBase"><div id="stickKnob"></div></div></div>
+   <div id="btns"><button class="tbtn" id="bAim" type="button" aria-label="Aim">AIM</button><button class="tbtn" id="bShoot" type="button" aria-label="Shoot">SHOOT</button><button class="tbtn" id="bReload" type="button" aria-label="Reload">RELOAD</button></div>
+  </div>
+  <div class="screen" id="overlay">
+   <div class="panel" id="loading"><h1>AREA 1</h1><div id="loadMsg">Loading</div></div>
+   <div class="panel hidden" id="startPanel">
+    <h1>AREA 1</h1><div class="sub">A quiet street in winter. Stay alive.</div>
+    <div class="cols touch-only">
+     <div><h3>Move and look</h3><div class="ctl"><kbd>Left thumb</kbd> move, push far to run<br><kbd>Drag right side</kbd> look around</div></div>
+     <div><h3>Buttons</h3><div class="ctl"><kbd>AIM</kbd> toggle aim &nbsp; <kbd>SHOOT</kbd> fire<br><kbd>RELOAD</kbd> reload</div></div>
+    </div>
+    <div class="cols kb-only">
+     <div><h3>Keyboard and mouse</h3><div class="ctl">
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>&uarr;</kbd><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> move<br><kbd>Shift</kbd> run &nbsp; <kbd>Mouse</kbd> look<br><kbd>Right-click</kbd> or <kbd>Q</kbd> (hold) aim &nbsp; <kbd>Click</kbd> shoot<br><kbd>R</kbd> reload &nbsp; <kbd>Esc</kbd> pause</div></div>
+     <div><h3>8BitDo controller</h3><div class="ctl">
+      <kbd>Left stick</kbd> move &nbsp; <kbd>Right stick</kbd> look<br><kbd>LT</kbd> aim &nbsp; <kbd>RT</kbd> shoot &nbsp; <kbd>X</kbd> reload<br><kbd>LB</kbd> or <kbd>L3</kbd> run &nbsp; <kbd>A</kbd> or <kbd>Start</kbd> start</div></div>
+    </div>
+    <div class="row"><div class="qbtns"><span id="qLabel">Graphics</span><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+     <button class="big" id="startBtn">Start</button></div>
+   </div>
+  </div>
+  <div class="screen hidden" id="pause"><div class="panel" style="text-align:center"><h1>PAUSED</h1><div class="sub">Resume to keep playing.</div><button class="big" id="resumeBtn">Resume</button></div></div>
+  <div class="screen hidden" id="over"><div class="panel" style="text-align:center;max-width:520px;width:520px"><h1>OVERRUN</h1><div class="sub" style="font-size:20px;margin:10px 0 22px">Zombies down: <b id="overKills">0</b> &nbsp;&nbsp; Time: <b id="overTime">0 s</b></div><button class="big" id="restartBtn">Restart</button><div class="sub kb-only" style="font-size:20px;margin:18px 0 0">Enter, or A on the controller</div></div></div>
+ </div>
+ <div id="footer"><span><b>Draft concept</b> | Area 1 concept demo, not a final game</span><span class="kb-only">F: fps &nbsp; G: graphics</span></div>
+</div>
+<div id="rotate"><div class="ph"></div><h2>Turn your phone sideways</h2><p>Area 1 plays in landscape.</p></div>
+<script src="game.js?v=1"></script>
+</body></html>
