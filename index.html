@@ -82,6 +82,20 @@ html.rotate #rotate{display:flex}
  .row{margin-top:10px}.qbtns{font-size:18px}.qbtns button{font-size:16px;padding:6px 12px}
 }
 #loadMsg{font-size:24px;color:#cfd8e1}
+
+/* ---------- designer pass 2 ---------- */
+html.playing #footer{display:none}
+#draftTag{display:none}
+html.playing #draftTag{display:block;position:absolute;left:50%;top:calc(var(--sat) + 14px);transform:translateX(-50%);z-index:4;max-width:180px;box-sizing:border-box;padding:3px 10px;border-radius:7px;background:rgba(13,17,23,.6);color:#d6dde4;font:600 13px/1.25 -apple-system,Helvetica,Arial,sans-serif;white-space:nowrap;pointer-events:none}
+.touch #stick{--sy:calc(100% - var(--sab) - 88px)}
+.touch #stickBase{background:rgba(13,17,23,.35);border:2px solid rgba(255,255,255,.5);box-shadow:none}
+.touch #stickKnob,.touch #stick.run #stickKnob{background:#F2F4F6;box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.touch #btns{bottom:calc(var(--sab) + 14px)}
+#bAim.on{background:#4CC35A;box-shadow:0 0 0 3px #fff,0 7px 0 #2f7a33,0 12px 20px rgba(0,0,0,.4)}
+#bAim.on.down{box-shadow:0 0 0 3px #fff,0 2px 0 #2f7a33,0 5px 10px rgba(0,0,0,.4)}
+#bAim.on{font-size:17px}
+#bReload{width:64px;height:64px;right:24px;bottom:134px;font-size:14px;font-weight:700;color:#fff;background:#3A4350;border:2px solid rgba(233,238,242,.4);box-shadow:0 5px 0 #232a33,0 8px 14px rgba(0,0,0,.35)}
+#bReload.down{box-shadow:0 1px 0 #232a33,0 4px 8px rgba(0,0,0,.35)}
 </style></head><body>
 <div id="wrap">
  <div id="game">
@@ -93,7 +107,7 @@ html.rotate #rotate{display:flex}
   <div class="plate" id="reloadMsg">Reloading</div>
   <div class="plate hidden" id="fps">0 fps</div>
   <div class="plate" id="toast"></div>
-  <div id="reticle"></div><div id="hitmark"></div><div id="dmg"></div>
+  <div id="draftTag">Draft concept</div><div id="reticle"></div><div id="hitmark"></div><div id="dmg"></div>
   <div id="touch" class="hidden">
    <div id="moveZone"></div><div id="lookZone"></div>
    <div id="stick"><div id="stickBase"><div id="stickKnob"></div></div></div>
