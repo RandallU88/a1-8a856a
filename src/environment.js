@@ -138,10 +138,10 @@ function canvasTex(draw, size, repeat) {
 
 function makeSidingTex() {
   return canvasTex((g, S) => {
-    g.fillStyle = '#c8c2b4'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#d4d0c8'; g.fillRect(0, 0, S, S);
     for (let y = 0; y < S; y += 10) {
-      const shade = 168 + ((y * 13) % 28);
-      g.fillStyle = `rgb(${shade + 18},${shade + 12},${shade})`;
+      const shade = 188 + ((y * 13) % 22);
+      g.fillStyle = `rgb(${shade + 8},${shade + 4},${shade})`;
       g.fillRect(0, y, S, 8);
       g.fillStyle = 'rgba(70,62,52,0.28)'; g.fillRect(0, y + 8, S, 2);
       g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, y, S, 1);
@@ -156,13 +156,13 @@ function makeSidingTex() {
 }
 function makeBrickTex() {
   return canvasTex((g, S) => {
-    g.fillStyle = '#6d5348'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#c8b8b0'; g.fillRect(0, 0, S, S);
     const bw = 28, bh = 12;
     for (let row = 0, y = 0; y < S; row++, y += bh) {
       const ox = (row % 2) * (bw / 2);
       for (let x = -bw; x < S; x += bw) {
         const n = ((row * 17 + x) % 23);
-        g.fillStyle = `rgb(${118 + n},${62 + (n % 10)},${48 + (n % 8)})`;
+        g.fillStyle = `rgb(${196 + n},${168 + (n % 10)},${158 + (n % 8)})`;
         g.fillRect(x + ox + 1, y + 1, bw - 2, bh - 2);
       }
     }
@@ -259,43 +259,48 @@ function makeGroundTexture() {
   for (let k = 0; k < 1100; k++) {
     const x = R() * S, y = R() * S, r = 8 + R() * 48;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, 'rgba(183,195,207,0.28)'); gr.addColorStop(1, 'rgba(183,195,207,0)');
+    gr.addColorStop(0, 'rgba(183,195,207,0.42)'); gr.addColorStop(1, 'rgba(183,195,207,0)');
     g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
-  for (let k = 0; k < 10000; k++) { g.fillStyle = R() < 0.5 ? 'rgba(255,255,255,0.45)' : 'rgba(183,195,207,0.28)'; g.fillRect(R() * S, R() * S, 2, 2); }
+  for (let k = 0; k < 10000; k++) { g.fillStyle = R() < 0.5 ? 'rgba(233,238,242,0.35)' : 'rgba(183,195,207,0.34)'; g.fillRect(R() * S, R() * S, 2, 2); }
   const stroke = (w, col, dash) => {
     g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = col; g.lineWidth = w * pm; g.setLineDash(dash || []);
     for (const r of SCENE.roads) { g.beginPath(); r.pts.forEach((p, i) => (i ? g.lineTo(px(p[0]), pz(p[1])) : g.moveTo(px(p[0]), pz(p[1])))); g.stroke(); }
   };
   stroke(13.6, '#B7C3CF');
-  stroke(12.4, '#E3EAF1');
-  stroke(11.4, '#D5DEE7');
-  stroke(8.2, '#c5d0da');
-  stroke(6.8, '#d5dee6');
-  stroke(5.6, '#e4ebf1');
-  for (const off of [-2.25, -1.35, 1.35, 2.25]) {
-    g.lineWidth = 0.34 * pm; g.strokeStyle = 'rgba(48,52,58,0.62)';
+  stroke(11.6, '#dce4ea');
+  stroke(9.4, '#c9d3dc');
+  stroke(7.6, '#b7c0c8');
+  stroke(5.8, '#8b949c');
+  for (const off of [-2.15, -1.25, 1.25, 2.15]) {
+    g.lineWidth = (0.55 + (off > 0 ? 0.08 : 0)) * pm; g.strokeStyle = 'rgba(62,69,77,0.82)';
     for (const r of SCENE.roads) {
       g.beginPath();
       r.pts.forEach((p, i) => {
         const q = r.pts[Math.min(i + 1, r.pts.length - 1)], o = r.pts[Math.max(i - 1, 0)];
         let dx = q[0] - o[0], dz = q[1] - o[1]; const L = Math.hypot(dx, dz) || 1;
         const nx = -dz / L, nz = dx / L;
-        const X = px(p[0] + nx * off), Y = pz(p[1] + nz * off);
+        const wob = Math.sin(i * 0.37 + off) * 0.18;
+        const X = px(p[0] + nx * (off + wob)), Y = pz(p[1] + nz * (off + wob));
         i ? g.lineTo(X, Y) : g.moveTo(X, Y);
       });
       g.stroke();
     }
   }
-  g.strokeStyle = 'rgba(42,44,48,0.35)'; g.lineWidth = 1.1;
-  for (const r of SCENE.roads) {
-    for (let k = 0; k < r.pts.length - 1; k++) {
-      if (R() > 0.45) continue;
-      const a = r.pts[k], b = r.pts[k + 1];
-      g.beginPath(); g.moveTo(px(a[0] + (R() - 0.5) * 3), pz(a[1])); g.lineTo(px(b[0] + (R() - 0.5) * 3), pz(b[1])); g.stroke();
-    }
+  for (let k = 0; k < 420; k++) {
+    const r = SCENE.roads[(R() * SCENE.roads.length) | 0];
+    const p = r.pts[(R() * (r.pts.length - 1)) | 0];
+    const x = px(p[0] + (R() - 0.5) * 6.4), y = pz(p[1] + (R() - 0.5) * 6.4);
+    g.fillStyle = R() < 0.45 ? 'rgba(85,94,104,0.5)' : 'rgba(62,69,77,0.46)';
+    g.beginPath(); g.ellipse(x, y, 6 + R() * 18, 3 + R() * 8, R() * 3, 0, 6.28); g.fill();
   }
-  for (let k = 0; k < 2800; k++) { g.fillStyle = 'rgba(233,238,242,0.2)'; g.fillRect(R() * S, R() * S, 1 + R() * 4, 1 + R() * 7); }
+  for (let k = 0; k < 260; k++) {
+    const r = SCENE.roads[(R() * SCENE.roads.length) | 0];
+    const p = r.pts[(R() * (r.pts.length - 1)) | 0];
+    g.fillStyle = 'rgba(233,238,242,0.46)';
+    g.beginPath(); g.ellipse(px(p[0] + (R() - 0.5) * 5), pz(p[1] + (R() - 0.5) * 5), 4 + R() * 14, 2 + R() * 6, R() * 2, 0, 6.28); g.fill();
+  }
+  for (let k = 0; k < 1800; k++) { g.fillStyle = 'rgba(183,195,207,0.22)'; g.fillRect(R() * S, R() * S, 1 + R() * 3, 1 + R() * 5); }
   for (const hb of HOUSES) {
     g.fillStyle = 'rgba(150,165,182,0.32)';
     g.fillRect(px(hb.minX + CX) - 6, pz(hb.minZ + CZ) - 6, (hb.maxX - hb.minX) * pm + 12, (hb.maxZ - hb.minZ) * pm + 12);
@@ -325,15 +330,16 @@ function buildTerrain(scene) {
   return asphalt;
 }
 
-const SIDING = ['#e4ddd0', '#d4c8b4', '#c9d2d6', '#ddd4c2', '#c5cdc6', '#e0d2be'];
-const BRICKC = ['#a06654', '#8f5648', '#a86a58'];
-const TRIM = C('#5c564c');
+const SIDING = ['#6D776E', '#5F6E7A', '#B9B3A4', '#6D776E', '#5F6E7A', '#B9B3A4'];
+const BRICKC = ['#6E322C', '#6E322C', '#6E322C'];
+const TRIM = C('#CFD6DC');
 const WOOD = C('#6b5340');
-const DARK = C('#1a222c');
+const DARK = C('#2A343E');
 const BOARD = C('#7a6248');
 const SNOW = C('#E9EEF2');
-const SNOW2 = C('#F4F7FB');
+const SNOW2 = C('#E9EEF2');
 const SHAD = C('#B7C3CF');
+const WINTRIM = C('#CFD6DC');
 
 function faceInfo(hb) {
   const [x, z, w, d] = hb.h;
@@ -356,17 +362,21 @@ function faceInfo(hb) {
 function addWindow(trim, glass, boards, origin, right, up, ww, wh, boarded, warmPanes, warm) {
   const o = origin, r = right, u = up;
   const p = (sx, sy, n = 0.03) => o.clone().addScaledVector(r, sx).addScaledVector(u, sy).add(new V3(origin._nx * n, 0, origin._nz * n));
-  const fr = 0.08;
-  trim.quad(p(-ww / 2 - fr, -fr), p(ww / 2 + fr, -fr), p(ww / 2 + fr, wh + fr), p(-ww / 2 - fr, wh + fr), TRIM);
+  const fr = 0.1, inset = 0.012;
+  trim.quad(p(-ww / 2 - fr, -fr, 0.07), p(ww / 2 + fr, -fr, 0.07), p(ww / 2 + fr, wh + fr, 0.07), p(-ww / 2 - fr, wh + fr, 0.07), WINTRIM);
+  trim.quad(p(-ww / 2 - 0.08, -0.16, 0.09), p(ww / 2 + 0.08, -0.16, 0.09), p(ww / 2 + 0.08, -0.02, 0.09), p(-ww / 2 - 0.08, -0.02, 0.09), WINTRIM);
+  trim.quad(p(-ww / 2, 0, 0.02), p(-ww / 2, 0, 0.07), p(-ww / 2, wh, 0.07), p(-ww / 2, wh, 0.02), C('#9aa4ac'));
+  trim.quad(p(ww / 2, 0, 0.07), p(ww / 2, 0, 0.02), p(ww / 2, wh, 0.02), p(ww / 2, wh, 0.07), C('#9aa4ac'));
+  trim.quad(p(-ww / 2, wh, 0.07), p(ww / 2, wh, 0.07), p(ww / 2, wh, 0.02), p(-ww / 2, wh, 0.02), C('#9aa4ac'));
   if (boarded) {
-    boards.quad(p(-ww / 2, 0, 0.05), p(ww / 2, 0, 0.05), p(ww / 2, wh, 0.05), p(-ww / 2, wh, 0.05), BOARD);
-    boards.quad(p(-ww / 2, wh * 0.28, 0.07), p(ww / 2, wh * 0.42, 0.07), p(ww / 2, wh * 0.52, 0.07), p(-ww / 2, wh * 0.38, 0.07), C('#5a4634'));
-    boards.quad(p(-ww / 2, wh * 0.62, 0.07), p(ww / 2, wh * 0.74, 0.07), p(ww / 2, wh * 0.84, 0.07), p(-ww / 2, wh * 0.72, 0.07), C('#5a4634'));
+    boards.quad(p(-ww / 2, 0, 0.04), p(ww / 2, 0, 0.04), p(ww / 2, wh, 0.04), p(-ww / 2, wh, 0.04), BOARD);
+    boards.quad(p(-ww / 2, wh * 0.28, 0.06), p(ww / 2, wh * 0.42, 0.06), p(ww / 2, wh * 0.52, 0.06), p(-ww / 2, wh * 0.38, 0.06), C('#5a4634'));
+    boards.quad(p(-ww / 2, wh * 0.62, 0.06), p(ww / 2, wh * 0.74, 0.06), p(ww / 2, wh * 0.84, 0.06), p(-ww / 2, wh * 0.72, 0.06), C('#5a4634'));
   } else {
-    glass.quad(p(-ww / 2, 0, 0.04), p(ww / 2, 0, 0.04), p(ww / 2, wh, 0.04), p(-ww / 2, wh, 0.04), DARK);
-    trim.quad(p(-0.03, 0, 0.05), p(0.03, 0, 0.05), p(0.03, wh, 0.05), p(-0.03, wh, 0.05), TRIM);
-    trim.quad(p(-ww / 2, wh / 2 - 0.03, 0.05), p(ww / 2, wh / 2 - 0.03, 0.05), p(ww / 2, wh / 2 + 0.03, 0.05), p(-ww / 2, wh / 2 + 0.03, 0.05), TRIM);
-    if (warm) warmPanes.push([p(-ww / 2, 0, 0.06), p(ww / 2, 0, 0.06), p(ww / 2, wh, 0.06), p(-ww / 2, wh, 0.06)]);
+    glass.quad(p(-ww / 2, 0, inset), p(ww / 2, 0, inset), p(ww / 2, wh, inset), p(-ww / 2, wh, inset), DARK);
+    trim.quad(p(-0.025, 0, 0.03), p(0.025, 0, 0.03), p(0.025, wh, 0.03), p(-0.025, wh, 0.03), WINTRIM);
+    trim.quad(p(-ww / 2, wh / 2 - 0.025, 0.03), p(ww / 2, wh / 2 - 0.025, 0.03), p(ww / 2, wh / 2 + 0.025, 0.03), p(-ww / 2, wh / 2 + 0.025, 0.03), WINTRIM);
+    if (warm) warmPanes.push([p(-ww / 2 + 0.04, 0.04, 0.02), p(ww / 2 - 0.04, 0.04, 0.02), p(ww / 2 - 0.04, wh - 0.04, 0.02), p(-ww / 2 + 0.04, wh - 0.04, 0.02)]);
   }
 }
 
@@ -377,15 +387,15 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
     const brickHouse = key % 5 === 2;
     const wallCol = C(brickHouse ? BRICKC[key % BRICKC.length] : SIDING[key % SIDING.length]);
     const wallAcc = brickHouse ? brick : siding;
-    const base = hb.gmin - 0.28, top = hb.gmax + hb.wallH, rh = hb.rh, ov = 0.42;
+    const base = hb.gmin - 0.28, top = hb.gmax + hb.wallH, rh = hb.rh, ov = 0.58;
     const x0 = x - CX, x1 = x + w - CX, z0 = z - CZ, z1 = z + d - CZ;
     addBox(wallAcc, x0, base, z0, x1, top, z1, wallCol, brickHouse ? 0.55 : 0.42);
     addBoxC(trim, x0 - 0.02, base, z0 - 0.02, x1 + 0.02, base + 0.42, z1 + 0.02, C('#6a6258'));
 
     if (w >= d) {
       const zm = (z0 + z1) / 2;
-      roof.quad(new V3(x0 - ov, top - 0.12, z1 + ov), new V3(x1 + ov, top - 0.12, z1 + ov), new V3(x1 + ov, top + rh, zm), new V3(x0 - ov, top + rh, zm), [0, 0], [w * 0.4, 0], [w * 0.4, 1.2], [0, 1.2], C('#eef2f6'));
-      roof.quad(new V3(x1 + ov, top - 0.12, z0 - ov), new V3(x0 - ov, top - 0.12, z0 - ov), new V3(x0 - ov, top + rh, zm), new V3(x1 + ov, top + rh, zm), [0, 0], [w * 0.4, 0], [w * 0.4, 1.2], [0, 1.2], C('#e6edf3'));
+      roof.quad(new V3(x0 - ov, top - 0.18, z1 + ov), new V3(x1 + ov, top - 0.18, z1 + ov), new V3(x1 + ov, top + rh, zm), new V3(x0 - ov, top + rh, zm), [0, 0], [w * 0.4, 0], [w * 0.4, 1.2], [0, 1.2], SNOW);
+      roof.quad(new V3(x1 + ov, top - 0.18, z0 - ov), new V3(x0 - ov, top - 0.18, z0 - ov), new V3(x0 - ov, top + rh, zm), new V3(x1 + ov, top + rh, zm), [0, 0], [w * 0.4, 0], [w * 0.4, 1.2], [0, 1.2], SHAD);
       trim.tri(new V3(x0 - ov, top + 0.02, z1 + ov), new V3(x1 + ov, top + 0.02, z1 + ov), new V3(x1 + ov, top + rh + 0.08, zm), SNOW);
       trim.tri(new V3(x0 - ov, top + 0.02, z1 + ov), new V3(x1 + ov, top + rh + 0.08, zm), new V3(x0 - ov, top + rh + 0.08, zm), SNOW);
       trim.tri(new V3(x1 + ov, top + 0.02, z0 - ov), new V3(x0 - ov, top + 0.02, z0 - ov), new V3(x0 - ov, top + rh + 0.08, zm), SNOW2);
@@ -395,8 +405,8 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
       addBoxC(trim, x0 - ov, top + rh - 0.08, zm - 0.12, x1 + ov, top + rh + 0.16, zm + 0.12, SNOW2);
     } else {
       const xm = (x0 + x1) / 2;
-      roof.quad(new V3(x0 - ov, top - 0.12, z1 + ov), new V3(x0 - ov, top - 0.12, z0 - ov), new V3(xm, top + rh, z0 - ov), new V3(xm, top + rh, z1 + ov), [0, 0], [d * 0.4, 0], [d * 0.4, 1.2], [0, 1.2], C('#eef2f6'));
-      roof.quad(new V3(x1 + ov, top - 0.12, z0 - ov), new V3(x1 + ov, top - 0.12, z1 + ov), new V3(xm, top + rh, z1 + ov), new V3(xm, top + rh, z0 - ov), [0, 0], [d * 0.4, 0], [d * 0.4, 1.2], [0, 1.2], C('#e6edf3'));
+      roof.quad(new V3(x0 - ov, top - 0.18, z1 + ov), new V3(x0 - ov, top - 0.18, z0 - ov), new V3(xm, top + rh, z0 - ov), new V3(xm, top + rh, z1 + ov), [0, 0], [d * 0.4, 0], [d * 0.4, 1.2], [0, 1.2], SNOW);
+      roof.quad(new V3(x1 + ov, top - 0.18, z0 - ov), new V3(x1 + ov, top - 0.18, z1 + ov), new V3(xm, top + rh, z1 + ov), new V3(xm, top + rh, z0 - ov), [0, 0], [d * 0.4, 0], [d * 0.4, 1.2], [0, 1.2], SHAD);
       trim.tri(new V3(x0 - ov, top + 0.02, z1 + ov), new V3(x0 - ov, top + 0.02, z0 - ov), new V3(xm, top + rh + 0.08, z0 - ov), SNOW);
       trim.tri(new V3(x0 - ov, top + 0.02, z1 + ov), new V3(xm, top + rh + 0.08, z0 - ov), new V3(xm, top + rh + 0.08, z1 + ov), SNOW);
       trim.tri(new V3(x1 + ov, top + 0.02, z0 - ov), new V3(x1 + ov, top + 0.02, z1 + ov), new V3(xm, top + rh + 0.08, z1 + ov), SNOW2);
@@ -406,8 +416,12 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
       addBoxC(trim, xm - 0.12, top + rh - 0.08, z0 - ov, xm + 0.12, top + rh + 0.16, z1 + ov, SNOW2);
     }
     // snow blanket on eaves
-    addBoxC(trim, x0 - ov, top - 0.02, z0 - ov, x1 + ov, top + 0.1, z0 - ov + 0.18, SNOW);
-    addBoxC(trim, x0 - ov, top - 0.02, z1 + ov - 0.18, x1 + ov, top + 0.1, z1 + ov, SNOW);
+    addBoxC(trim, x0 - ov, top - 0.08, z0 - ov, x1 + ov, top + 0.08, z0 - ov + 0.22, SNOW);
+    addBoxC(trim, x0 - ov, top - 0.08, z1 + ov - 0.22, x1 + ov, top + 0.08, z1 + ov, SNOW);
+    addBoxC(trim, x0 - ov, top - 0.22, z0 - ov, x1 + ov, top - 0.08, z0 - ov + 0.1, C('#8a8176'));
+    addBoxC(trim, x0 - ov, top - 0.22, z1 + ov - 0.1, x1 + ov, top - 0.08, z1 + ov, C('#8a8176'));
+    addBoxC(trim, x0 - ov, top - 0.22, z0 - ov, x0 - ov + 0.1, top - 0.08, z1 + ov, C('#8a8176'));
+    addBoxC(trim, x1 + ov - 0.1, top - 0.22, z0 - ov, x1 + ov, top - 0.08, z1 + ov, C('#8a8176'));
 
     const face = faceInfo(hb);
     const porchW = Math.min(face.span * 0.78, 6.4), porchD = 1.85;
@@ -426,9 +440,33 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
     const posts = face.axis === 'x'
       ? [[px0 + 0.12, pz0 + (face.nz > 0 ? porchD - 0.12 : 0.12)], [px1 - 0.12, pz0 + (face.nz > 0 ? porchD - 0.12 : 0.12)], [(px0 + px1) / 2, pz0 + (face.nz > 0 ? porchD - 0.12 : 0.12)]]
       : [[px0 + (face.nx > 0 ? porchD - 0.12 : 0.12), pz0 + 0.12], [px0 + (face.nx > 0 ? porchD - 0.12 : 0.12), pz1 - 0.12], [px0 + (face.nx > 0 ? porchD - 0.12 : 0.12), (pz0 + pz1) / 2]];
-    for (const [px, pz] of posts) addBox(wood, px - 0.08, deckY, pz - 0.08, px + 0.08, deckY + 2.35, pz + 0.08, WOOD, 0.9);
+    for (const [px, pz] of posts) {
+      const gy = groundY(px, pz);
+      addBox(wood, px - 0.09, gy - 0.04, pz - 0.09, px + 0.09, deckY + 2.38, pz + 0.09, WOOD, 0.9);
+    }
     addBox(wood, px0, deckY + 2.35, pz0, px1, deckY + 2.48, pz1, WOOD, 0.6);
     addBoxC(trim, px0 - 0.08, deckY + 2.48, pz0 - 0.08, px1 + 0.08, deckY + 2.62, pz1 + 0.08, SNOW);
+    // porch railings
+    if (face.axis === 'x') {
+      const rz = face.nz > 0 ? pz1 - 0.08 : pz0 + 0.08;
+      addBox(wood, px0 + 0.1, deckY + 0.85, rz - 0.04, px1 - 0.1, deckY + 0.95, rz + 0.04, WOOD, 0.8);
+      for (let i = 0; i < 5; i++) {
+        const rx = px0 + 0.2 + i * ((px1 - px0 - 0.4) / 4);
+        addBox(wood, rx - 0.03, deckY, rz - 0.03, rx + 0.03, deckY + 0.9, rz + 0.03, WOOD, 0.9);
+      }
+    } else {
+      const rx = face.nx > 0 ? px1 - 0.08 : px0 + 0.08;
+      addBox(wood, rx - 0.04, deckY + 0.85, pz0 + 0.1, rx + 0.04, deckY + 0.95, pz1 - 0.1, WOOD, 0.8);
+      for (let i = 0; i < 5; i++) {
+        const rz = pz0 + 0.2 + i * ((pz1 - pz0 - 0.4) / 4);
+        addBox(wood, rx - 0.03, deckY, rz - 0.03, rx + 0.03, deckY + 0.9, rz + 0.03, WOOD, 0.9);
+      }
+    }
+    // corner boards
+    addBoxC(trim, x0 - 0.06, base, z0 - 0.06, x0 + 0.08, top, z0 + 0.08, C('#6a6258'));
+    addBoxC(trim, x1 - 0.08, base, z0 - 0.06, x1 + 0.06, top, z0 + 0.08, C('#6a6258'));
+    addBoxC(trim, x0 - 0.06, base, z1 - 0.08, x0 + 0.08, top, z1 + 0.06, C('#6a6258'));
+    addBoxC(trim, x1 - 0.08, base, z1 - 0.08, x1 + 0.06, top, z1 + 0.06, C('#6a6258'));
     // steps toward street
     for (let s = 0; s < 3; s++) {
       const t = (s + 1) / 3, sy = hb.gmin + 0.08 + (deckY - hb.gmin - 0.08) * (1 - t);
@@ -464,7 +502,8 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
       C('#4a3428'),
     );
 
-    const warmHouse = hi % 11 === 0 || (Math.abs(hb.h[0] - 184.6) < 0.3 && Math.abs(hb.h[1] - 187.6) < 0.3) || (Math.abs(hb.h[0] - 226.6) < 0.3 && Math.abs(hb.h[1] - 222.1) < 0.3);
+    const nearStreet = Math.hypot((hb.minX + hb.maxX) / 2, (hb.minZ + hb.maxZ) / 2) < 42;
+    const warmHouse = nearStreet && (hi % 3 !== 2);
     const faces = [
       { nx: 0, nz: 1, mx: x + w / 2, mz: z + d, span: w, axis: 'x' },
       { nx: 0, nz: -1, mx: x + w / 2, mz: z, span: w, axis: 'x' },
@@ -481,16 +520,23 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
         origin._nx = f.nx; origin._nz = f.nz;
         const rgt = f.axis === 'x' ? new V3(1, 0, 0) : new V3(0, 0, 1);
         const boarded = R() < 0.22;
-        const warm = warmHouse && f.nx === face.nx && f.nz === face.nz && i === 0 && !boarded;
+        const warm = warmHouse && f.nx === face.nx && f.nz === face.nz && i < 2 && !boarded;
         addWindow(trim, glass, boards, origin, rgt, up, 1.05, 1.35, boarded, warmPanes, warm);
+        if (!boarded) {
+          const sh = C('#4a4036');
+          const sL = origin.clone().addScaledVector(rgt, -0.72);
+          const sR = origin.clone().addScaledVector(rgt, 0.72);
+          trim.quad(sL.clone().add(new V3(f.nx * 0.05, 0, f.nz * 0.05)), sL.clone().addScaledVector(rgt, 0.16).add(new V3(f.nx * 0.05, 0, f.nz * 0.05)), sL.clone().addScaledVector(rgt, 0.16).add(new V3(f.nx * 0.05, 1.35, f.nz * 0.05)), sL.clone().add(new V3(f.nx * 0.05, 1.35, f.nz * 0.05)), sh);
+          trim.quad(sR.clone().add(new V3(f.nx * 0.05, 0, f.nz * 0.05)), sR.clone().addScaledVector(rgt, 0.16).add(new V3(f.nx * 0.05, 0, f.nz * 0.05)), sR.clone().addScaledVector(rgt, 0.16).add(new V3(f.nx * 0.05, 1.35, f.nz * 0.05)), sR.clone().add(new V3(f.nx * 0.05, 1.35, f.nz * 0.05)), sh);
+        }
         if (hb.wallH > 5.2) {
           const origin2 = origin.clone(); origin2.y += 2.15; origin2._nx = f.nx; origin2._nz = f.nz;
-          addWindow(trim, glass, boards, origin2, rgt, up, 0.95, 1.2, R() < 0.18, warmPanes, false);
+          addWindow(trim, glass, boards, origin2, rgt, up, 0.95, 1.2, R() < 0.18, warmPanes, warmHouse && f.nx === face.nx && f.nz === face.nz && i === 1);
         }
       }
     }
 
-    if (hi % 3 !== 2) {
+    if (nearStreet || hi % 3 !== 2) {
       const lx = face.mx - CX + face.nx * 0.12 + (face.axis === 'x' ? porchW * 0.28 : 0);
       const lz = face.mz - CZ + face.nz * 0.12 + (face.axis === 'z' ? porchW * 0.28 : 0);
       porchLights.push({ x: lx, y: deckY + 2.05, z: lz, nx: face.nx, nz: face.nz });
@@ -504,70 +550,120 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
   });
 }
 
-function cone(acc, cx, cz, y0, r, h, col, seg, jitter, R) {
-  const top = new V3(cx + (R() - 0.5) * 0.15, y0 + h, cz + (R() - 0.5) * 0.15);
-  for (let k = 0; k < seg; k++) {
-    const a0 = (2 * Math.PI * k) / seg, a1 = (2 * Math.PI * (k + 1)) / seg;
-    const r0 = r * (1 + (R() - 0.5) * jitter), r1 = r * (1 + (R() - 0.5) * jitter);
-    acc.tri(new V3(cx + r0 * Math.cos(a0), y0, cz + r0 * Math.sin(a0)), top, new V3(cx + r1 * Math.cos(a1), y0, cz + r1 * Math.sin(a1)), col);
-  }
+function faceSnow(a, b, c, lit, under, snow) {
+  const n = b.clone().sub(a).cross(c.clone().sub(a));
+  const L = n.length() || 1; n.multiplyScalar(1 / L);
+  if (n.y > 0.22) return snow.clone().lerp(lit, clamp(1 - (n.y - 0.22) / 0.62, 0.08, 0.72));
+  return n.y < -0.08 ? under : lit;
 }
-function prism(acc, a, b, r, col, seg = 5) {
-  const d = b.clone().sub(a); d.normalize();
+function snowTri(acc, a, b, c, lit, under, snow) {
+  acc.tri(a, b, c, faceSnow(a, b, c, lit, under, snow));
+}
+function snowQuad(acc, a, b, c, d, lit, under, snow) {
+  snowTri(acc, a, b, c, lit, under, snow); snowTri(acc, a, c, d, lit, under, snow);
+}
+function limb(acc, a, b, r0, r1, col, seg = 5) {
+  const d = b.clone().sub(a); const len = d.length() || 1; d.multiplyScalar(1 / len);
   const up = Math.abs(d.y) < 0.9 ? new V3(0, 1, 0) : new V3(1, 0, 0);
   const u = d.clone().cross(up).normalize(), v = d.clone().cross(u).normalize();
   for (let k = 0; k < seg; k++) {
     const a0 = (2 * Math.PI * k) / seg, a1 = (2 * Math.PI * (k + 1)) / seg;
-    const p0 = u.clone().multiplyScalar(Math.cos(a0) * r).addScaledVector(v, Math.sin(a0) * r);
-    const p1 = u.clone().multiplyScalar(Math.cos(a1) * r).addScaledVector(v, Math.sin(a1) * r);
-    acc.quad(a.clone().add(p0), a.clone().add(p1), b.clone().addScaledVector(p1, 0.72), b.clone().addScaledVector(p0, 0.72), col);
+    const p0 = u.clone().multiplyScalar(Math.cos(a0)).addScaledVector(v, Math.sin(a0));
+    const p1 = u.clone().multiplyScalar(Math.cos(a1)).addScaledVector(v, Math.sin(a1));
+    acc.quad(a.clone().addScaledVector(p0, r0), a.clone().addScaledVector(p1, r0), b.clone().addScaledVector(p1, r1), b.clone().addScaledVector(p0, r1), col);
+  }
+}
+function addBough(acc, origin, ang, length, droop, width, lit, under, snow, segs) {
+  const dir = new V3(Math.cos(ang), 0, Math.sin(ang));
+  const side = new V3(-Math.sin(ang), 0, Math.cos(ang));
+  const tipB = origin.clone().addScaledVector(dir, length).add(new V3(0, -droop, 0));
+  limb(acc, origin, tipB, 0.04, 0.012, C('#3b2d24'), 4);
+  for (let i = 0; i < segs; i++) {
+    const t = (i + 0.35) / segs;
+    const c = origin.clone().addScaledVector(dir, length * t);
+    c.y -= droop * t * t;
+    const w = width * (0.82 - t * 0.22);
+    const hang = 0.22 + droop * 0.35 * t;
+    const tip = c.clone().addScaledVector(dir, length * 0.28); tip.y -= hang;
+    const L = c.clone().addScaledVector(side, w); L.y -= hang * 0.35;
+    const Rgt = c.clone().addScaledVector(side, -w); Rgt.y -= hang * 0.35;
+    const crown = c.clone(); crown.y += 0.05;
+    snowTri(acc, L, tip, Rgt, lit, under, snow);
+    snowTri(acc, L, crown, tip, lit, under, snow);
+    snowTri(acc, tip, crown, Rgt, lit, under, snow);
+    const back = c.clone().addScaledVector(dir, -length * 0.12); back.y += 0.02;
+    snowTri(acc, back, L, crown, under, under, snow);
+    snowTri(acc, crown, Rgt, back, under, under, snow);
   }
 }
 
 function buildTrees(acc, quality) {
   const R = rng(11);
-  const green = C('#2a4334'), green2 = C('#355640'), green3 = C('#24382c');
-  const snow = C('#EEF2F8'), wood = C('#4a382c'), wood2 = C('#3b2d24');
+  const litN = C('#263B32'), underN = C('#192923');
+  const snow = C('#E9EEF2'), wood = C('#4a382c'), wood2 = C('#3b2d24');
   const skipFar = quality === 'low';
   let n = 0;
   for (const [x, z, ty] of SCENE.trees) {
     if (distToRoads(x, z) < 7.5) continue;
     if (HOUSES.some((hb) => x - CX > hb.minX - 1.5 && x - CX < hb.maxX + 1.5 && z - CZ > hb.minZ - 1.5 && z - CZ < hb.maxZ + 1.5)) continue;
     const X = x - CX, Z = z - CZ, Y = hData(x, z);
-    if (Math.hypot(X, Z) > 78 && (n % 2 === 0)) continue;
-    if (quality === 'low' && Math.hypot(X, Z) > 55 && (n % 2 === 0)) continue;
+    const dist = Math.hypot(X, Z);
+    if (dist > 78 && (n % 2 === 0)) continue;
+    if (quality === 'low' && dist > 55 && (n % 2 === 0)) continue;
+    const far = dist > 48;
     n++;
     const pine = ty === 2 || ty === 3;
     const hgt = ({ 2: 5.8, 3: 7.8, 4: 9.2, 5: 11.2 }[ty] || 7) * (0.85 + 0.3 * R());
     TREE_COLLIDERS.push({ x: X, z: Z, r: pine ? 0.62 : 0.42 });
     if (pine) {
-      prism(acc, new V3(X, Y, Z), new V3(X, Y + hgt * 0.28, Z), 0.18, wood, 6);
-      const layers = quality === 'low' ? 4 : 5;
-      for (let k = 0; k < layers; k++) {
-        const y0 = Y + hgt * (0.16 + 0.13 * k);
-        const rr = hgt * (0.29 - 0.04 * k);
-        const ox = (R() - 0.5) * 0.28, oz = (R() - 0.5) * 0.28;
-        cone(acc, X + ox, Z + oz, y0, rr, hgt * 0.36, k % 2 ? green2 : green, quality === 'low' ? 7 : 8, 0.26, R);
-        cone(acc, X + ox * 0.6, Z + oz * 0.6, y0 + hgt * 0.08, rr * 0.78, hgt * 0.22, snow, 7, 0.2, R);
+      const leanX = (R() - 0.5) * 0.16, leanZ = (R() - 0.5) * 0.16;
+      const trunkTop = new V3(X + leanX, Y + hgt * 0.96, Z + leanZ);
+      limb(acc, new V3(X, Y, Z), trunkTop, 0.18 + R() * 0.04, 0.05, wood, 6);
+      const tiers = far || quality === 'low' ? 5 : 7;
+      const boughs = far || quality === 'low' ? 6 : 9;
+      for (let k = 0; k < tiers; k++) {
+        const t = k / (tiers - 1);
+        const y = Y + hgt * (0.18 + 0.72 * t);
+        const cx = X + leanX * t, cz = Z + leanZ * t;
+        const spread = hgt * (0.26 - 0.16 * t) * (0.9 + R() * 0.18);
+        const rot = k * 0.61 + R() * 0.4;
+        for (let b = 0; b < boughs; b++) {
+          if (R() < 0.06) continue;
+          const ang = rot + (b / boughs) * Math.PI * 2 + (R() - 0.5) * 0.22;
+          const len = spread * (0.78 + R() * 0.32);
+          const droop = len * (0.34 + 0.16 * (1 - t) + R() * 0.08);
+          addBough(acc, new V3(cx, y + 0.08, cz), ang, len, droop, 0.26 + (1 - t) * 0.14, litN, underN, snow, far || quality === 'low' ? 2 : 3);
+        }
       }
     } else {
-      prism(acc, new V3(X, Y, Z), new V3(X, Y + hgt * 0.58, Z), 0.22, wood, 6);
+      const trunkTopY = Y + hgt * 0.78;
+      limb(acc, new V3(X, Y - 0.04, Z), new V3(X, trunkTopY, Z), 0.22, 0.07, wood, 6);
       const branches = quality === 'low' ? 6 : 8;
       for (let k = 0; k < branches; k++) {
         const a = (k / branches) * 6.28 + R() * 0.4;
-        const L = hgt * (0.3 + 0.16 * R());
-        const yb = Y + hgt * (0.34 + 0.06 * k);
-        const tip = new V3(X + L * 0.72 * Math.cos(a), yb + L * 0.22, Z + L * 0.72 * Math.sin(a));
-        prism(acc, new V3(X, yb, Z), tip, 0.065, wood2, 4);
-        const a2 = a + 0.5, a3 = a - 0.45;
-        const tip2 = tip.clone().add(new V3(L * 0.34 * Math.cos(a2), L * 0.18, L * 0.34 * Math.sin(a2)));
-        const tip3 = tip.clone().add(new V3(L * 0.28 * Math.cos(a3), L * 0.12, L * 0.28 * Math.sin(a3)));
-        prism(acc, tip, tip2, 0.03, wood2, 3);
-        prism(acc, tip, tip3, 0.028, wood2, 3);
-        acc.quad(
-          tip2.clone().add(new V3(-0.08, 0.01, -0.08)), tip2.clone().add(new V3(0.08, 0.01, -0.08)),
-          tip2.clone().add(new V3(0.08, 0.07, 0.08)), tip2.clone().add(new V3(-0.08, 0.07, 0.08)), snow,
-        );
+        const t = k / Math.max(1, branches - 1);
+        const yb = Y + hgt * (0.34 + 0.4 * t);
+        const trunkR = 0.22 - 0.15 * ((yb - Y) / (trunkTopY - Y));
+        const start = new V3(X + Math.cos(a) * (trunkR - 0.08), yb, Z + Math.sin(a) * (trunkR - 0.08));
+        const L = hgt * (0.26 + 0.16 * R());
+        const tip = new V3(X + L * 0.82 * Math.cos(a), yb + L * (0.16 + R() * 0.16), Z + L * 0.82 * Math.sin(a));
+        limb(acc, start, tip, 0.07 - 0.02 * t, 0.028, wood2, 4);
+        const twigs = quality === 'low' ? 2 : 3;
+        for (let tw = 0; tw < twigs; tw++) {
+          const a2 = a + (tw - 1) * 0.48 + (R() - 0.5) * 0.2;
+          const overlap = 0.07;
+          const from = tip.clone().add(new V3(-Math.cos(a) * overlap, -overlap * 0.3, -Math.sin(a) * overlap));
+          const tip2 = tip.clone().add(new V3(L * 0.34 * Math.cos(a2), L * (0.1 + R() * 0.14), L * 0.34 * Math.sin(a2)));
+          limb(acc, from, tip2, 0.026, 0.012, wood2, 3);
+          const a3 = a2 + (R() - 0.5) * 0.5;
+          const from2 = tip2.clone().add(new V3(-Math.cos(a2) * 0.06, -0.02, -Math.sin(a2) * 0.06));
+          const tip3 = tip2.clone().add(new V3(L * 0.16 * Math.cos(a3), L * 0.08, L * 0.16 * Math.sin(a3)));
+          limb(acc, from2, tip3, 0.012, 0.006, wood2, 3);
+          if (tw !== 1) acc.quad(
+            tip2.clone().add(new V3(-0.06, 0.01, -0.06)), tip2.clone().add(new V3(0.06, 0.01, -0.06)),
+            tip2.clone().add(new V3(0.06, 0.05, 0.06)), tip2.clone().add(new V3(-0.06, 0.05, 0.06)), snow,
+          );
+        }
       }
     }
   }
@@ -575,8 +671,8 @@ function buildTrees(acc, quality) {
 }
 
 function buildPlowBanks(acc) {
-  const crest = C('#EEF2F7'), slope = C('#D5DEE7'), outer = C('#C3CEDA');
-  const STEPZ = 1.7;
+  const crest = C('#E9EEF2'), slope = C('#B7C3CF'), outer = C('#B7C3CF');
+  const STEPZ = 1.35;
   const R = rng(19);
   for (const r of SCENE.roads) {
     const pts = r.pts; const samples = [];
@@ -589,8 +685,8 @@ function buildPlowBanks(acc) {
     for (const side of [-1, 1]) {
       const rows = samples.map(([x, z, dx, dz], i) => {
         const nx = -dz * side, nz = dx * side;
-        const wobble = 0.18 * Math.sin(i * 0.7) + 0.12 * R();
-        const prof = [[3.85, 0.02], [4.35, 0.42 + wobble], [4.95, 0.62 + wobble * 0.6], [5.7, 0.18], [6.5, 0.0]];
+        const wobble = 0.22 * Math.sin(i * 0.29) + 0.14 * Math.sin(i * 0.81) + 0.08 * R();
+        const prof = [[3.7, 0.03], [4.2, 0.42 + wobble * 0.5], [4.85, 0.78 + wobble], [5.55, 0.36 + wobble * 0.3], [6.45, 0.04]];
         return prof.map(([o, h]) => { const px = x + nx * o, pz = z + nz * o; return P(px, pz, hData(px, pz) + h); });
       });
       for (let i = 0; i < rows.length - 1; i++) {
@@ -606,8 +702,8 @@ function buildPlowBanks(acc) {
 }
 
 function buildCurbsAndWalks(acc) {
-  const curb = C('#9aa3ab'), walk = C('#d5dee6'), walkSnow = C('#E9EEF2');
-  const STEPZ = 2.0;
+  const curb = C('#8b949c'), walk = C('#B7C3CF'), walkSnow = C('#E9EEF2');
+  const STEPZ = 1.6;
   for (const r of SCENE.roads) {
     const pts = r.pts; const samples = [];
     for (let k = 0; k < pts.length - 1; k++) {
@@ -617,9 +713,9 @@ function buildCurbsAndWalks(acc) {
     for (const side of [-1, 1]) {
       const rows = samples.map(([x, z, dx, dz]) => {
         const nx = -dz * side, nz = dx * side;
-        return [3.55, 3.72, 5.15].map((o, idx) => {
+        return [3.42, 3.58, 3.78, 5.2].map((o, idx) => {
           const px = x + nx * o, pz = z + nz * o;
-          const y = hData(px, pz) + (idx === 0 ? 0.02 : idx === 1 ? 0.14 : 0.1);
+          const y = hData(px, pz) + (idx === 0 ? 0.015 : idx === 1 ? 0.07 : idx === 2 ? 0.11 : 0.08);
           return P(px, pz, y);
         });
       });
@@ -627,7 +723,8 @@ function buildCurbsAndWalks(acc) {
         if (Math.hypot(samples[i][0] - CX, samples[i][1] - CZ) > 100) continue;
         const A = rows[i], B = rows[i + 1];
         acc.quad(A[0], B[0], B[1], A[1], curb);
-        acc.quad(A[1], B[1], B[2], A[2], i % 3 === 0 ? walkSnow : walk);
+        acc.quad(A[1], B[1], B[2], A[2], SHAD);
+        acc.quad(A[2], B[2], B[3], A[3], i % 3 === 0 ? walkSnow : walk);
       }
     }
   }
@@ -661,7 +758,7 @@ function buildPolesAndWires(props, wires, quality) {
           p.y = a.y + 7.62 - Math.sin(t * Math.PI) * 0.55;
           p.x += ox * 0.15;
           if (prev) {
-            const n = new V3(0.025, 0, 0);
+            const n = new V3(0.045, 0.012, 0);
             wires.quad(prev.clone().add(n), p.clone().add(n), p.clone().sub(n), prev.clone().sub(n), wire);
           }
           prev = p;
@@ -671,49 +768,81 @@ function buildPolesAndWires(props, wires, quality) {
   }
 }
 
-function addCar(rust, snowAcc, x, z, yaw, buried) {
+function addCar(rust, snowAcc, x, z, yaw, buried, tone) {
   const y = hData(x, z);
   const X = x - CX, Z = z - CZ;
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const xf = (lx, ly, lz) => new V3(X + lx * c - lz * s, y + ly, Z + lx * s + lz * c);
-  const box = (x0, y0, z0, x1, y1, z1, col) => {
-    const p = (a, b, c2) => xf(a, b, c2);
-    rust.quad(p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1), col);
-    rust.quad(p(x1, y0, z0), p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0), col);
-    rust.quad(p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0), col);
-    rust.quad(p(x1, y0, z1), p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), col);
-    rust.quad(p(x0, y1, z1), p(x1, y1, z1), p(x1, y1, z0), p(x0, y1, z0), col);
+  const body = C(tone), glass = C('#2A343E'), tire = C('#1c1e22'), well = C('#2a3036'), plate = C('#c5c8cc');
+  const sink = buried ? 0.1 : 0.02;
+  const st = [
+    [-2.12, 0.74, 0.22, 0.7, 0.76],
+    [-1.55, 0.88, 0.16, 0.78, 0.9],
+    [-0.95, 0.9, 0.16, 0.82, 1.22],
+    [0.42, 0.9, 0.16, 0.82, 1.28],
+    [1.12, 0.88, 0.16, 0.78, 0.86],
+    [2.08, 0.76, 0.2, 0.68, 0.72],
+  ].map(([zz, hw, yb, ybelt, ytop]) => [zz, hw, yb - sink, ybelt - sink, ytop - sink]);
+  const ring = (i, side) => {
+    const [zz, hw, yb, ybelt, ytop] = st[i];
+    return [xf(side * hw, yb, zz), xf(side * hw, ybelt, zz), xf(side * hw * 0.92, ytop, zz)];
   };
-  const body = C('#8a624c'), cabin = C('#6a7680'), tire = C('#1c1e22');
-  const sink = buried ? 0.22 : 0.04;
-  box(-1.05, 0.28 - sink, -2.25, 1.05, 0.92 - sink, 2.25, body);
-  box(-0.9, 0.92 - sink, -0.95, 0.9, 1.62 - sink, 1.2, cabin);
-  box(-0.95, 0.62 - sink, 1.85, 0.95, 0.88 - sink, 2.22, C('#9a5340'));
-  box(-0.95, 0.62 - sink, -2.22, 0.95, 0.88 - sink, -1.9, C('#9a5340'));
-  for (const [wx, wz] of [[-0.92, -1.35], [0.92, -1.35], [-0.92, 1.35], [0.92, 1.35]]) {
-    rust.quad(xf(wx - 0.16, 0.0, wz - 0.32), xf(wx + 0.16, 0.0, wz - 0.32), xf(wx + 0.16, 0.5, wz - 0.32), xf(wx - 0.16, 0.5, wz - 0.32), tire);
-    rust.quad(xf(wx - 0.16, 0.0, wz + 0.32), xf(wx + 0.16, 0.0, wz + 0.32), xf(wx + 0.16, 0.5, wz + 0.32), xf(wx - 0.16, 0.5, wz + 0.32), tire);
+  for (let i = 0; i < st.length - 1; i++) {
+    for (const side of [-1, 1]) {
+      const A = ring(i, side), B = ring(i + 1, side);
+      rust.quad(A[0], B[0], B[1], A[1], body);
+      rust.quad(A[1], B[1], B[2], A[2], body);
+    }
+    const [z0, hw0, yb0, , yt0] = st[i], [z1, hw1, yb1, , yt1] = st[i + 1];
+    rust.quad(xf(-hw0, yb0, z0), xf(hw0, yb0, z0), xf(hw1, yb1, z1), xf(-hw1, yb1, z1), well);
+    const roofish = i >= 2 && i <= 3;
+    rust.quad(xf(-hw0 * 0.92, yt0, z0), xf(hw0 * 0.92, yt0, z0), xf(hw1 * 0.92, yt1, z1), xf(-hw1 * 0.92, yt1, z1), roofish ? glass : body);
   }
-  rust.quad(xf(-0.88, 1.05 - sink, -0.7), xf(0.88, 1.05 - sink, -0.7), xf(0.88, 1.5 - sink, -0.7), xf(-0.88, 1.5 - sink, -0.7), C('#2a333c'));
-  snowAcc.quad(xf(-1.12, 0.72 - sink, -2.3), xf(1.12, 0.72 - sink, -2.3), xf(1.12, 0.98 - sink, 2.3), xf(-1.12, 0.98 - sink, 2.3), SNOW);
-  snowAcc.quad(xf(-0.95, 1.58 - sink, -0.9), xf(0.95, 1.58 - sink, -0.9), xf(0.95, 1.78 - sink, 1.2), xf(-0.95, 1.78 - sink, 1.2), SNOW2);
-  snowAcc.quad(xf(-1.35, 0.02, -2.5), xf(1.35, 0.02, -2.5), xf(1.35, 0.42, 2.5), xf(-1.35, 0.42, 2.5), SHAD);
+  const nose = st[st.length - 1], tail = st[0];
+  rust.quad(xf(-nose[1], nose[2], nose[0]), xf(nose[1], nose[2], nose[0]), xf(nose[1] * 0.92, nose[4], nose[0]), xf(-nose[1] * 0.92, nose[4], nose[0]), body);
+  rust.quad(xf(tail[1], tail[2], tail[0]), xf(-tail[1], tail[2], tail[0]), xf(-tail[1] * 0.92, tail[4], tail[0]), xf(tail[1] * 0.92, tail[4], tail[0]), body);
+  rust.quad(xf(-0.78, 0.86 - sink, -0.98), xf(0.78, 0.86 - sink, -0.98), xf(0.72, 1.18 - sink, -0.72), xf(-0.72, 1.18 - sink, -0.72), glass);
+  rust.quad(xf(0.78, 0.86 - sink, 0.48), xf(-0.78, 0.86 - sink, 0.48), xf(-0.72, 1.2 - sink, 0.78), xf(0.72, 1.2 - sink, 0.78), glass);
+  rust.quad(xf(-0.28, 0.42 - sink, -2.14), xf(0.28, 0.42 - sink, -2.14), xf(0.28, 0.58 - sink, -2.14), xf(-0.28, 0.58 - sink, -2.14), plate);
+  for (const [wx, wz] of [[-0.86, -1.28], [0.86, -1.28], [-0.86, 1.28], [0.86, 1.28]]) {
+    rust.quad(xf(wx - 0.22, 0.28 - sink, wz - 0.38), xf(wx + 0.22, 0.28 - sink, wz - 0.38), xf(wx + 0.22, 0.62 - sink, wz - 0.38), xf(wx - 0.22, 0.62 - sink, wz - 0.38), well);
+    const segs = 8, r = 0.28, bury = buried ? 0.16 : 0.08;
+    for (let k = 0; k < segs; k++) {
+      const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
+      const y0 = Math.max(bury, 0.28 + Math.sin(a0) * r), y1 = Math.max(bury, 0.28 + Math.sin(a1) * r);
+      rust.quad(
+        xf(wx - 0.12, y0, wz + Math.cos(a0) * r), xf(wx + 0.12, y0, wz + Math.cos(a0) * r),
+        xf(wx + 0.12, y1, wz + Math.cos(a1) * r), xf(wx - 0.12, y1, wz + Math.cos(a1) * r), tire,
+      );
+    }
+  }
+  const cap = [
+    [-1.7, 0.92, 0.98], [-0.9, 0.86, 1.34], [0.4, 0.86, 1.4], [1.2, 0.9, 0.98], [1.85, 0.82, 0.84],
+  ];
+  for (let i = 0; i < cap.length - 1; i++) {
+    const [z0, hw0, y0] = cap[i], [z1, hw1, y1] = cap[i + 1];
+    snowAcc.quad(xf(-hw0 * 0.86, y0 - 0.04 - sink, z0), xf(hw0 * 0.86, y0 - 0.04 - sink, z0), xf(hw1 * 0.86, y1 - 0.04 - sink, z1), xf(-hw1 * 0.86, y1 - 0.04 - sink, z1), SNOW);
+    snowAcc.quad(xf(-hw0 * 0.92, y0 - 0.16 - sink, z0), xf(-hw0 * 0.86, y0 - 0.04 - sink, z0), xf(-hw1 * 0.86, y1 - 0.04 - sink, z1), xf(-hw1 * 0.92, y1 - 0.16 - sink, z1), SNOW);
+    snowAcc.quad(xf(hw0 * 0.86, y0 - 0.04 - sink, z0), xf(hw0 * 0.92, y0 - 0.16 - sink, z0), xf(hw1 * 0.92, y1 - 0.16 - sink, z1), xf(hw1 * 0.86, y1 - 0.04 - sink, z1), SNOW);
+  }
+  snowAcc.quad(xf(-1.28, 0.02, -2.4), xf(1.28, 0.02, -2.4), xf(1.28, 0.28, 2.4), xf(-1.28, 0.28, 2.4), SHAD);
   PROP_COLLIDERS.push({ minX: X - 1.15, maxX: X + 1.15, minZ: Z - 2.2, maxZ: Z + 2.2, minY: y - 0.2, maxY: y + 1.6 });
 }
 
 function buildCars(rust, snowAcc) {
   const R = rng(27);
+  const tones = ['#4A5560', '#6B3438', '#7A6B5C'];
   const spots = [];
-  addCar(rust, snowAcc, roadX(208) - 5.2, 208, Math.PI, true);
-  addCar(rust, snowAcc, roadX(226) + 5.3, 226, 0.05, true);
-  addCar(rust, snowAcc, roadX(188) - 5.1, 188, Math.PI + 0.04, false);
+  addCar(rust, snowAcc, roadX(208) - 5.2, 208, Math.PI, true, tones[0]);
+  addCar(rust, snowAcc, roadX(226) + 5.3, 226, 0.05, true, tones[1]);
+  addCar(rust, snowAcc, roadX(188) - 5.1, 188, Math.PI + 0.04, false, tones[2]);
   for (let z = CZ - 70; z < CZ + 70; z += 16 + R() * 10) {
     const side = R() < 0.5 ? -1 : 1;
     const x = roadX(z) + side * (5.15 + R() * 0.35);
     if (HOUSES.some((hb) => x - CX > hb.minX - 1 && x - CX < hb.maxX + 1 && z - CZ > hb.minZ - 1 && z - CZ < hb.maxZ + 1)) continue;
-    spots.push([x, z, side > 0 ? 0.08 : Math.PI + 0.05, R() < 0.55]);
+    spots.push([x, z, side > 0 ? 0.08 : Math.PI + 0.05, R() < 0.55, tones[(R() * 3) | 0]]);
   }
-  for (const s of spots) addCar(rust, snowAcc, s[0], s[1], s[2], s[3]);
+  for (const s of spots) addCar(rust, snowAcc, s[0], s[1], s[2], s[3], s[4]);
   return spots.length;
 }
 
@@ -874,7 +1003,10 @@ export function buildWorld(scene, A1, quality = 'medium') {
   add(banks.mesh(lambertC()), false);
   add(walks.mesh(lambertC()), false);
   add(snowM.mesh(lambertC()), false);
-  if (wires.p.length) { wireMesh = add(wires.mesh(lambertC()), false); wireMesh.visible = quality !== 'low'; }
+  if (wires.p.length) {
+    const wm = wires.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    wireMesh = add(wm, false); wireMesh.visible = quality !== 'low';
+  }
 
   A1.worldTris = (siding.p.length + brick.p.length + roof.p.length + wood.p.length + rust.p.length + trim.p.length + glass.p.length + boards.p.length + props.p.length + trees.p.length + banks.p.length + walks.p.length + snowM.p.length + wires.p.length) / 9;
   A1.trees = nTrees; A1.cars = nCars; A1.mailboxes = nMail; A1.fences = nFence;

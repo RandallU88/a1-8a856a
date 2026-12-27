@@ -11,6 +11,13 @@ const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const A1 = (window.__A1 = { ready: false, state: 'loading', errors: [], fps: 0, frames: 0, kills: 0, shots: 0, hits: 0 });
+{
+  const hideDraft = document.createElement('style');
+  hideDraft.textContent = '#draftTag,html.playing #draftTag{display:none!important}';
+  document.head.appendChild(hideDraft);
+  const tag = document.getElementById('draftTag');
+  if (tag) tag.hidden = true;
+}
 
 function b64ToBuf(b64) { const s = atob(b64); const n = s.length; const u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = s.charCodeAt(i); return u.buffer; }
 function rng(seed) { return function () { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -23,23 +30,23 @@ renderer.toneMapping = THREE.NoToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 const FOG = new THREE.Color(PALETTE.fog);
-scene.fog = new THREE.Fog(FOG, 18, 108);
+scene.fog = new THREE.Fog(FOG, 16, 92);
 scene.background = FOG;
 const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 600);
 
 // Overcast cold winter: shadowed snow near #B7C3CF, lit snow near #E9EEF2, long blue shadows
-const hemi = new THREE.HemisphereLight(0xd0d8e2, 0x9aa6b4, 3.15); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xeef3f8, 1.85);
-const SUN_DIR = new V3(-0.48, 0.58, 0.55).normalize();
+const hemi = new THREE.HemisphereLight(0xc9d3dc, 0x8a96a4, 1.32); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xc5d2de, 0.88);
+const SUN_DIR = new V3(-0.62, 0.26, 0.64).normalize();
 sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 130;
 scene.add(sun, sun.target);
-const fill = new THREE.DirectionalLight(0xc9d3dc, 0.55); fill.position.set(0.4, 0.35, -0.6); scene.add(fill);
+const fill = new THREE.DirectionalLight(0x9aabbc, 0.24); fill.position.set(0.4, 0.22, -0.6); scene.add(fill);
 
 // sky dome: overcast blue-grey with a pale dawn band on the horizon
 {
   const g = new THREE.SphereGeometry(500, 24, 12); const pos = g.attributes.position; const col = [];
-  const top = new THREE.Color('#8ea3b8'), hor = new THREE.Color('#C9D3DC'), dawn = new THREE.Color('#d7cfc4');
+  const top = new THREE.Color('#8a9aab'), hor = new THREE.Color('#C9D3DC'), dawn = new THREE.Color('#c9c2b6');
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / 500; const t = clamp(y, 0, 1);
     const c = hor.clone().lerp(top, Math.pow(t, 0.55));
@@ -62,7 +69,7 @@ function buildSnow(count) {
   const pos = new Float32Array(count * 3), spd = new Float32Array(count); const R = rng(5);
   for (let i = 0; i < count; i++) { pos[i * 3] = (R() - 0.5) * 50; pos[i * 3 + 1] = R() * 22; pos[i * 3 + 2] = (R() - 0.5) * 50; spd[i] = 0.55 + R() * 0.7; }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({ size: 0.085, map: tex, transparent: true, depthWrite: false, color: 0xf4f7fb, fog: true, opacity: 0.9 });
+  const mat = new THREE.PointsMaterial({ size: 0.085, map: tex, transparent: true, depthWrite: false, color: 0xe9eef2, fog: true, opacity: 0.9 });
   const points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points); snow = { points, pos, spd, count };
 }
 function updateSnow(dt, t) {
