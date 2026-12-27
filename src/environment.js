@@ -362,21 +362,27 @@ function faceInfo(hb) {
 function addWindow(trim, glass, boards, origin, right, up, ww, wh, boarded, warmPanes, warm) {
   const o = origin, r = right, u = up;
   const p = (sx, sy, n = 0.03) => o.clone().addScaledVector(r, sx).addScaledVector(u, sy).add(new V3(origin._nx * n, 0, origin._nz * n));
-  const fr = 0.1, inset = 0.012;
-  trim.quad(p(-ww / 2 - fr, -fr, 0.07), p(ww / 2 + fr, -fr, 0.07), p(ww / 2 + fr, wh + fr, 0.07), p(-ww / 2 - fr, wh + fr, 0.07), WINTRIM);
-  trim.quad(p(-ww / 2 - 0.08, -0.16, 0.09), p(ww / 2 + 0.08, -0.16, 0.09), p(ww / 2 + 0.08, -0.02, 0.09), p(-ww / 2 - 0.08, -0.02, 0.09), WINTRIM);
-  trim.quad(p(-ww / 2, 0, 0.02), p(-ww / 2, 0, 0.07), p(-ww / 2, wh, 0.07), p(-ww / 2, wh, 0.02), C('#9aa4ac'));
-  trim.quad(p(ww / 2, 0, 0.07), p(ww / 2, 0, 0.02), p(ww / 2, wh, 0.02), p(ww / 2, wh, 0.07), C('#9aa4ac'));
-  trim.quad(p(-ww / 2, wh, 0.07), p(ww / 2, wh, 0.07), p(ww / 2, wh, 0.02), p(-ww / 2, wh, 0.02), C('#9aa4ac'));
+  const fr = 0.13, reveal = C('#8d969e');
+  // Open frame only: a filled trim quad was covering the glass and reading as a blank pale rectangle.
+  trim.quad(p(-ww / 2 - fr, -fr, 0.1), p(ww / 2 + fr, -fr, 0.1), p(ww / 2 + fr, -0.01, 0.1), p(-ww / 2 - fr, -0.01, 0.1), WINTRIM);
+  trim.quad(p(-ww / 2 - fr, wh + 0.01, 0.1), p(ww / 2 + fr, wh + 0.01, 0.1), p(ww / 2 + fr, wh + fr, 0.1), p(-ww / 2 - fr, wh + fr, 0.1), WINTRIM);
+  trim.quad(p(-ww / 2 - fr, -0.01, 0.1), p(-ww / 2 - 0.01, -0.01, 0.1), p(-ww / 2 - 0.01, wh + 0.01, 0.1), p(-ww / 2 - fr, wh + 0.01, 0.1), WINTRIM);
+  trim.quad(p(ww / 2 + 0.01, -0.01, 0.1), p(ww / 2 + fr, -0.01, 0.1), p(ww / 2 + fr, wh + 0.01, 0.1), p(ww / 2 + 0.01, wh + 0.01, 0.1), WINTRIM);
+  trim.quad(p(-ww / 2 - 0.14, -0.24, 0.14), p(ww / 2 + 0.14, -0.24, 0.14), p(ww / 2 + 0.14, -0.05, 0.14), p(-ww / 2 - 0.14, -0.05, 0.14), WINTRIM);
+  trim.quad(p(-ww / 2 - 0.14, -0.05, 0.14), p(ww / 2 + 0.14, -0.05, 0.14), p(ww / 2 + 0.14, -0.05, 0.04), p(-ww / 2 - 0.14, -0.05, 0.04), WINTRIM);
+  trim.quad(p(-ww / 2, 0, 0.02), p(-ww / 2, 0, 0.08), p(-ww / 2, wh, 0.08), p(-ww / 2, wh, 0.02), reveal);
+  trim.quad(p(ww / 2, 0, 0.08), p(ww / 2, 0, 0.02), p(ww / 2, wh, 0.02), p(ww / 2, wh, 0.08), reveal);
+  trim.quad(p(-ww / 2, wh, 0.08), p(ww / 2, wh, 0.08), p(ww / 2, wh, 0.02), p(-ww / 2, wh, 0.02), reveal);
+  trim.quad(p(-ww / 2, 0, 0.08), p(ww / 2, 0, 0.08), p(ww / 2, 0, 0.02), p(-ww / 2, 0, 0.02), reveal);
   if (boarded) {
-    boards.quad(p(-ww / 2, 0, 0.04), p(ww / 2, 0, 0.04), p(ww / 2, wh, 0.04), p(-ww / 2, wh, 0.04), BOARD);
-    boards.quad(p(-ww / 2, wh * 0.28, 0.06), p(ww / 2, wh * 0.42, 0.06), p(ww / 2, wh * 0.52, 0.06), p(-ww / 2, wh * 0.38, 0.06), C('#5a4634'));
-    boards.quad(p(-ww / 2, wh * 0.62, 0.06), p(ww / 2, wh * 0.74, 0.06), p(ww / 2, wh * 0.84, 0.06), p(-ww / 2, wh * 0.72, 0.06), C('#5a4634'));
+    boards.quad(p(-ww / 2, 0, 0.05), p(ww / 2, 0, 0.05), p(ww / 2, wh, 0.05), p(-ww / 2, wh, 0.05), BOARD);
+    boards.quad(p(-ww / 2, wh * 0.28, 0.07), p(ww / 2, wh * 0.42, 0.07), p(ww / 2, wh * 0.52, 0.07), p(-ww / 2, wh * 0.38, 0.07), C('#5a4634'));
+    boards.quad(p(-ww / 2, wh * 0.62, 0.07), p(ww / 2, wh * 0.74, 0.07), p(ww / 2, wh * 0.84, 0.07), p(-ww / 2, wh * 0.72, 0.07), C('#5a4634'));
   } else {
-    glass.quad(p(-ww / 2, 0, inset), p(ww / 2, 0, inset), p(ww / 2, wh, inset), p(-ww / 2, wh, inset), DARK);
-    trim.quad(p(-0.025, 0, 0.03), p(0.025, 0, 0.03), p(0.025, wh, 0.03), p(-0.025, wh, 0.03), WINTRIM);
-    trim.quad(p(-ww / 2, wh / 2 - 0.025, 0.03), p(ww / 2, wh / 2 - 0.025, 0.03), p(ww / 2, wh / 2 + 0.025, 0.03), p(-ww / 2, wh / 2 + 0.025, 0.03), WINTRIM);
-    if (warm) warmPanes.push([p(-ww / 2 + 0.04, 0.04, 0.02), p(ww / 2 - 0.04, 0.04, 0.02), p(ww / 2 - 0.04, wh - 0.04, 0.02), p(-ww / 2 + 0.04, wh - 0.04, 0.02)]);
+    glass.quad(p(-ww / 2, 0, 0.035), p(ww / 2, 0, 0.035), p(ww / 2, wh, 0.035), p(-ww / 2, wh, 0.035), DARK);
+    trim.quad(p(-0.03, 0.02, 0.055), p(0.03, 0.02, 0.055), p(0.03, wh - 0.02, 0.055), p(-0.03, wh - 0.02, 0.055), WINTRIM);
+    trim.quad(p(-ww / 2 + 0.02, wh / 2 - 0.03, 0.055), p(ww / 2 - 0.02, wh / 2 - 0.03, 0.055), p(ww / 2 - 0.02, wh / 2 + 0.03, 0.055), p(-ww / 2 + 0.02, wh / 2 + 0.03, 0.055), WINTRIM);
+    if (warm) warmPanes.push([p(-ww / 2 + 0.05, 0.05, 0.04), p(ww / 2 - 0.05, 0.05, 0.04), p(ww / 2 - 0.05, wh - 0.05, 0.04), p(-ww / 2 + 0.05, wh - 0.05, 0.04)]);
   }
 }
 
@@ -553,8 +559,9 @@ function buildHouses(siding, brick, roof, wood, trim, glass, boards, warmPanes, 
 function faceSnow(a, b, c, lit, under, snow) {
   const n = b.clone().sub(a).cross(c.clone().sub(a));
   const L = n.length() || 1; n.multiplyScalar(1 / L);
-  if (n.y > 0.22) return snow.clone().lerp(lit, clamp(1 - (n.y - 0.22) / 0.62, 0.08, 0.72));
-  return n.y < -0.08 ? under : lit;
+  // Dust the upward needle faces. Do not turn whole cards into separate white patches.
+  if (n.y > 0.62) return lit.clone().lerp(snow, clamp((n.y - 0.62) / 0.5, 0.06, 0.22));
+  return n.y < -0.05 ? under : lit;
 }
 function snowTri(acc, a, b, c, lit, under, snow) {
   acc.tri(a, b, c, faceSnow(a, b, c, lit, under, snow));
@@ -573,27 +580,36 @@ function limb(acc, a, b, r0, r1, col, seg = 5) {
     acc.quad(a.clone().addScaledVector(p0, r0), a.clone().addScaledVector(p1, r0), b.clone().addScaledVector(p1, r1), b.clone().addScaledVector(p0, r1), col);
   }
 }
+function needleFan(acc, origin, dir, side, len, hang, lit, under, snow, blades) {
+  for (let i = 0; i < blades; i++) {
+    const a = (i / Math.max(1, blades - 1) - 0.5) * 1.15;
+    const d = dir.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)).normalize();
+    const tip = origin.clone().addScaledVector(d, len * (0.72 + 0.28 * Math.cos(a)));
+    tip.y -= hang * (0.85 + 0.2 * Math.abs(a));
+    const across = new V3(-d.z, 0, d.x);
+    const half = 0.045 + len * 0.07;
+    const left = origin.clone().addScaledVector(across, half); left.y += 0.01;
+    const right = origin.clone().addScaledVector(across, -half); right.y += 0.01;
+    snowTri(acc, left, tip, right, lit, under, snow);
+  }
+}
 function addBough(acc, origin, ang, length, droop, width, lit, under, snow, segs) {
   const dir = new V3(Math.cos(ang), 0, Math.sin(ang));
   const side = new V3(-Math.sin(ang), 0, Math.cos(ang));
-  const tipB = origin.clone().addScaledVector(dir, length).add(new V3(0, -droop, 0));
-  limb(acc, origin, tipB, 0.04, 0.012, C('#3b2d24'), 4);
+  const mid = origin.clone().addScaledVector(dir, length * 0.46); mid.y -= droop * 0.22;
+  const tipB = origin.clone().addScaledVector(dir, length); tipB.y -= droop;
+  limb(acc, origin, mid, 0.05, 0.03, C('#3b2d24'), 4);
+  limb(acc, mid, tipB, 0.03, 0.012, C('#3b2d24'), 4);
+  const blades = segs > 2 ? 5 : 3;
   for (let i = 0; i < segs; i++) {
     const t = (i + 0.35) / segs;
     const c = origin.clone().addScaledVector(dir, length * t);
     c.y -= droop * t * t;
-    const w = width * (0.82 - t * 0.22);
-    const hang = 0.22 + droop * 0.35 * t;
-    const tip = c.clone().addScaledVector(dir, length * 0.28); tip.y -= hang;
-    const L = c.clone().addScaledVector(side, w); L.y -= hang * 0.35;
-    const Rgt = c.clone().addScaledVector(side, -w); Rgt.y -= hang * 0.35;
-    const crown = c.clone(); crown.y += 0.05;
-    snowTri(acc, L, tip, Rgt, lit, under, snow);
-    snowTri(acc, L, crown, tip, lit, under, snow);
-    snowTri(acc, tip, crown, Rgt, lit, under, snow);
-    const back = c.clone().addScaledVector(dir, -length * 0.12); back.y += 0.02;
-    snowTri(acc, back, L, crown, under, under, snow);
-    snowTri(acc, crown, Rgt, back, under, under, snow);
+    const hang = 0.12 + droop * 0.55 * t;
+    const spray = width * (1.15 - 0.25 * t);
+    needleFan(acc, c, dir, side, spray, hang, lit, under, snow, blades);
+    needleFan(acc, c.clone().addScaledVector(side, width * 0.18), dir, side, spray * 0.82, hang * 1.05, lit, under, snow, Math.max(3, blades - 1));
+    needleFan(acc, c.clone().addScaledVector(side, -width * 0.18), dir, side, spray * 0.82, hang * 1.05, lit, under, snow, Math.max(3, blades - 1));
   }
 }
 
@@ -631,8 +647,8 @@ function buildTrees(acc, quality) {
           if (R() < 0.06) continue;
           const ang = rot + (b / boughs) * Math.PI * 2 + (R() - 0.5) * 0.22;
           const len = spread * (0.78 + R() * 0.32);
-          const droop = len * (0.34 + 0.16 * (1 - t) + R() * 0.08);
-          addBough(acc, new V3(cx, y + 0.08, cz), ang, len, droop, 0.26 + (1 - t) * 0.14, litN, underN, snow, far || quality === 'low' ? 2 : 3);
+          const droop = len * (0.42 + 0.22 * (1 - t) + R() * 0.08);
+          addBough(acc, new V3(cx, y + 0.08, cz), ang, len, droop, 0.34 + (1 - t) * 0.16, litN, underN, snow, far || quality === 'low' ? 2 : 4);
         }
       }
     } else {
@@ -773,60 +789,71 @@ function addCar(rust, snowAcc, x, z, yaw, buried, tone) {
   const X = x - CX, Z = z - CZ;
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const xf = (lx, ly, lz) => new V3(X + lx * c - lz * s, y + ly, Z + lx * s + lz * c);
-  const body = C(tone), glass = C('#2A343E'), tire = C('#1c1e22'), well = C('#2a3036'), plate = C('#c5c8cc');
-  const sink = buried ? 0.1 : 0.02;
+  const body = C(tone), glass = C('#2A343E'), tire = C('#1c1e22'), well = C('#1a1e22'), plate = C('#c5c8cc');
+  const sink = buried ? 0.05 : 0.0;
+  const P = (lx, ly, lz) => xf(lx, ly - sink, lz);
+  const q = (a, b, d, e, col, acc = rust) => acc.quad(P(...a), P(...b), P(...d), P(...e), col);
+  // Lofted sedan: nose, sloped hood, raked windshield, chamfered roof, rear glass, trunk.
   const st = [
-    [-2.12, 0.74, 0.22, 0.7, 0.76],
-    [-1.55, 0.88, 0.16, 0.78, 0.9],
-    [-0.95, 0.9, 0.16, 0.82, 1.22],
-    [0.42, 0.9, 0.16, 0.82, 1.28],
-    [1.12, 0.88, 0.16, 0.78, 0.86],
-    [2.08, 0.76, 0.2, 0.68, 0.72],
-  ].map(([zz, hw, yb, ybelt, ytop]) => [zz, hw, yb - sink, ybelt - sink, ytop - sink]);
-  const ring = (i, side) => {
-    const [zz, hw, yb, ybelt, ytop] = st[i];
-    return [xf(side * hw, yb, zz), xf(side * hw, ybelt, zz), xf(side * hw * 0.92, ytop, zz)];
+    [2.22, 0.72, 0.28, 0.48, 0.54, 'body'],
+    [1.58, 0.86, 0.28, 0.56, 0.68, 'body'],
+    [0.72, 0.92, 0.28, 0.68, 0.92, 'body'],
+    [0.22, 0.90, 0.28, 0.78, 1.48, 'glass'],
+    [-0.58, 0.86, 0.28, 0.80, 1.52, 'roof'],
+    [-1.08, 0.88, 0.28, 0.76, 1.34, 'glass'],
+    [-1.58, 0.86, 0.28, 0.68, 0.94, 'body'],
+    [-2.16, 0.74, 0.28, 0.56, 0.72, 'body'],
+  ];
+  const inWell = (z0, z1) => {
+    const mid = (z0 + z1) * 0.5;
+    return Math.abs(mid - 1.28) < 0.46 || Math.abs(mid + 1.28) < 0.46;
   };
   for (let i = 0; i < st.length - 1; i++) {
-    for (const side of [-1, 1]) {
-      const A = ring(i, side), B = ring(i + 1, side);
-      rust.quad(A[0], B[0], B[1], A[1], body);
-      rust.quad(A[1], B[1], B[2], A[2], body);
+    const [z0, w0, r0, b0, t0, k0] = st[i], [z1, w1, r1, b1, t1] = st[i + 1];
+    const topW0 = w0 * (k0 === 'roof' || k0 === 'glass' ? 0.78 : 0.94);
+    const topW1 = w1 * (st[i + 1][5] === 'roof' || st[i + 1][5] === 'glass' ? 0.78 : 0.94);
+    if (inWell(z0, z1)) {
+      q([-w0, r0, z0], [-w1, r1, z1], [-w1, 0.56, z1], [-w0, 0.56, z0], well);
+      q([w0, 0.56, z0], [w1, 0.56, z1], [w1, r1, z1], [w0, r0, z0], well);
+      q([-w0, 0.56, z0], [-w1, 0.56, z1], [-w1, b1, z1], [-w0, b0, z0], body);
+      q([w0, b0, z0], [w1, b1, z1], [w1, 0.56, z1], [w0, 0.56, z0], body);
+    } else {
+      q([-w0, r0, z0], [-w1, r1, z1], [-w1, b1, z1], [-w0, b0, z0], body);
+      q([w0, b0, z0], [w1, b1, z1], [w1, r1, z1], [w0, r0, z0], body);
     }
-    const [z0, hw0, yb0, , yt0] = st[i], [z1, hw1, yb1, , yt1] = st[i + 1];
-    rust.quad(xf(-hw0, yb0, z0), xf(hw0, yb0, z0), xf(hw1, yb1, z1), xf(-hw1, yb1, z1), well);
-    const roofish = i >= 2 && i <= 3;
-    rust.quad(xf(-hw0 * 0.92, yt0, z0), xf(hw0 * 0.92, yt0, z0), xf(hw1 * 0.92, yt1, z1), xf(-hw1 * 0.92, yt1, z1), roofish ? glass : body);
+    const sideCol = k0 === 'glass' ? glass : body;
+    q([-w0, b0, z0], [-w1, b1, z1], [-topW1, t1, z1], [-topW0, t0, z0], sideCol);
+    q([topW0, t0, z0], [topW1, t1, z1], [w1, b1, z1], [w0, b0, z0], sideCol);
+    q([-topW0, t0, z0], [topW0, t0, z0], [topW1, t1, z1], [-topW1, t1, z1], k0 === 'glass' ? glass : body);
+    q([-w0, r0, z0], [w0, r0, z0], [w1, r1, z1], [-w1, r1, z1], well);
   }
-  const nose = st[st.length - 1], tail = st[0];
-  rust.quad(xf(-nose[1], nose[2], nose[0]), xf(nose[1], nose[2], nose[0]), xf(nose[1] * 0.92, nose[4], nose[0]), xf(-nose[1] * 0.92, nose[4], nose[0]), body);
-  rust.quad(xf(tail[1], tail[2], tail[0]), xf(-tail[1], tail[2], tail[0]), xf(-tail[1] * 0.92, tail[4], tail[0]), xf(tail[1] * 0.92, tail[4], tail[0]), body);
-  rust.quad(xf(-0.78, 0.86 - sink, -0.98), xf(0.78, 0.86 - sink, -0.98), xf(0.72, 1.18 - sink, -0.72), xf(-0.72, 1.18 - sink, -0.72), glass);
-  rust.quad(xf(0.78, 0.86 - sink, 0.48), xf(-0.78, 0.86 - sink, 0.48), xf(-0.72, 1.2 - sink, 0.78), xf(0.72, 1.2 - sink, 0.78), glass);
-  rust.quad(xf(-0.28, 0.42 - sink, -2.14), xf(0.28, 0.42 - sink, -2.14), xf(0.28, 0.58 - sink, -2.14), xf(-0.28, 0.58 - sink, -2.14), plate);
-  for (const [wx, wz] of [[-0.86, -1.28], [0.86, -1.28], [-0.86, 1.28], [0.86, 1.28]]) {
-    rust.quad(xf(wx - 0.22, 0.28 - sink, wz - 0.38), xf(wx + 0.22, 0.28 - sink, wz - 0.38), xf(wx + 0.22, 0.62 - sink, wz - 0.38), xf(wx - 0.22, 0.62 - sink, wz - 0.38), well);
-    const segs = 8, r = 0.28, bury = buried ? 0.16 : 0.08;
+  const nose = st[0], tail = st[st.length - 1];
+  q([-nose[1], nose[2], nose[0]], [nose[1], nose[2], nose[0]], [nose[1], nose[4], nose[0]], [-nose[1], nose[4], nose[0]], body);
+  q([tail[1], tail[2], tail[0]], [-tail[1], tail[2], tail[0]], [-tail[1], tail[4], tail[0]], [tail[1], tail[4], tail[0]], body);
+  q([-0.24, 0.42, -2.18], [0.24, 0.42, -2.18], [0.24, 0.56, -2.18], [-0.24, 0.56, -2.18], plate);
+  for (const [wx, wz] of [[-0.98, -1.28], [0.98, -1.28], [-0.98, 1.28], [0.98, 1.28]]) {
+    const segs = 10, r = 0.32, buryAt = buried ? 0.16 : 0.08;
     for (let k = 0; k < segs; k++) {
       const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
-      const y0 = Math.max(bury, 0.28 + Math.sin(a0) * r), y1 = Math.max(bury, 0.28 + Math.sin(a1) * r);
+      const y0 = Math.max(buryAt, 0.32 + Math.sin(a0) * r), y1 = Math.max(buryAt, 0.32 + Math.sin(a1) * r);
       rust.quad(
-        xf(wx - 0.12, y0, wz + Math.cos(a0) * r), xf(wx + 0.12, y0, wz + Math.cos(a0) * r),
-        xf(wx + 0.12, y1, wz + Math.cos(a1) * r), xf(wx - 0.12, y1, wz + Math.cos(a1) * r), tire,
+        xf(wx - 0.12, y0 - sink, wz + Math.cos(a0) * r), xf(wx + 0.12, y0 - sink, wz + Math.cos(a0) * r),
+        xf(wx + 0.12, y1 - sink, wz + Math.cos(a1) * r), xf(wx - 0.12, y1 - sink, wz + Math.cos(a1) * r), tire,
       );
     }
   }
-  const cap = [
-    [-1.7, 0.92, 0.98], [-0.9, 0.86, 1.34], [0.4, 0.86, 1.4], [1.2, 0.9, 0.98], [1.85, 0.82, 0.84],
-  ];
-  for (let i = 0; i < cap.length - 1; i++) {
-    const [z0, hw0, y0] = cap[i], [z1, hw1, y1] = cap[i + 1];
-    snowAcc.quad(xf(-hw0 * 0.86, y0 - 0.04 - sink, z0), xf(hw0 * 0.86, y0 - 0.04 - sink, z0), xf(hw1 * 0.86, y1 - 0.04 - sink, z1), xf(-hw1 * 0.86, y1 - 0.04 - sink, z1), SNOW);
-    snowAcc.quad(xf(-hw0 * 0.92, y0 - 0.16 - sink, z0), xf(-hw0 * 0.86, y0 - 0.04 - sink, z0), xf(-hw1 * 0.86, y1 - 0.04 - sink, z1), xf(-hw1 * 0.92, y1 - 0.16 - sink, z1), SNOW);
-    snowAcc.quad(xf(hw0 * 0.86, y0 - 0.04 - sink, z0), xf(hw0 * 0.92, y0 - 0.16 - sink, z0), xf(hw1 * 0.92, y1 - 0.16 - sink, z1), xf(hw1 * 0.86, y1 - 0.04 - sink, z1), SNOW);
+  // Rounded snow follows the hood, windshield, and roof, and leaves the body sides and tires visible.
+  for (let i = 0; i < st.length - 1; i++) {
+    const [z0, w0, , , t0] = st[i], [z1, w1, , , t1] = st[i + 1];
+    const hw0 = w0 * 0.62, hw1 = w1 * 0.62;
+    const y0 = t0 + 0.02, y1 = t1 + 0.02;
+    const crown0 = y0 + 0.07, crown1 = y1 + 0.07;
+    snowAcc.quad(P(-hw0 * 0.32, crown0, z0), P(hw0 * 0.32, crown0, z0), P(hw1 * 0.32, crown1, z1), P(-hw1 * 0.32, crown1, z1), SNOW);
+    snowAcc.quad(P(-hw0, y0, z0), P(-hw0 * 0.32, crown0, z0), P(-hw1 * 0.32, crown1, z1), P(-hw1, y1, z1), SNOW);
+    snowAcc.quad(P(hw0 * 0.32, crown0, z0), P(hw0, y0, z0), P(hw1, y1, z1), P(hw1 * 0.32, crown1, z1), SNOW);
   }
-  snowAcc.quad(xf(-1.28, 0.02, -2.4), xf(1.28, 0.02, -2.4), xf(1.28, 0.28, 2.4), xf(-1.28, 0.28, 2.4), SHAD);
-  PROP_COLLIDERS.push({ minX: X - 1.15, maxX: X + 1.15, minZ: Z - 2.2, maxZ: Z + 2.2, minY: y - 0.2, maxY: y + 1.6 });
+  snowAcc.quad(P(-1.15, 0.02, -2.28), P(1.15, 0.02, -2.28), P(1.15, 0.2, 2.28), P(-1.15, 0.2, 2.28), SHAD);
+  PROP_COLLIDERS.push({ minX: X - 1.15, maxX: X + 1.15, minZ: Z - 2.2, maxZ: Z + 2.2, minY: y - 0.2, maxY: y + 1.8 });
 }
 
 function buildCars(rust, snowAcc) {
