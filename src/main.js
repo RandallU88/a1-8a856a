@@ -302,10 +302,11 @@ function prepRig(root) {
   const skinned = []; root.traverse((o) => { if (o.isSkinnedMesh) { skinned.push(o); o.frustumCulled = false; o.castShadow = true; } });
   const B = {}; for (const b of skinned[0].skeleton.bones) B[b.name] = b;
   const rest = {}; for (const k in B) rest[k] = B[k].quaternion.clone();
+  const restPos = {}; for (const k in B) restPos[k] = B[k].position.clone();
   const len = {}; for (const k in B) { const ch = B[k].children.find((c) => c.isBone); if (ch) len[k] = ch.position.length(); }
-  return { root, skinned, B, rest, len };
+  return { root, skinned, B, rest, restPos, len };
 }
-function resetRig(rig) { for (const k in rig.B) rig.B[k].quaternion.copy(rig.rest[k]); }
+function resetRig(rig) { for (const k in rig.B) { rig.B[k].quaternion.copy(rig.rest[k]); if (rig.restPos) rig.B[k].position.copy(rig.restPos[k]); } }
 function pointW(bone, dirW) {
   bone.updateWorldMatrix(true, false); bone.getWorldQuaternion(_q1);
   _a.set(0, 1, 0).applyQuaternion(_q1); _b.copy(dirW).normalize();
@@ -352,6 +353,74 @@ function poseArmsWalk(ch, ph, walk, run, idleT) {
     pointM(ch, 'upperarm_' + s, dirFD(a, sg * 0.2)); pointM(ch, 'lowerarm_' + s, dirFD(a + e, sg * 0.1)); pointM(ch, 'hand_' + s, dirFD(a + e * 0.9, sg * 0.06));
   }
 }
+function crouchPelvis(ch, dy, sideX = 0) {
+  const b = ch.rig.B.pelvis; if (!b || !ch.rig.restPos) return;
+  b.position.copy(ch.rig.restPos.pelvis);
+  b.parent.updateWorldMatrix(true, false);
+  const inv = b.parent.getWorldQuaternion(new Q()).invert();
+  b.position.add(new V3(sideX, -dy, 0).applyQuaternion(inv)); b.updateMatrixWorld(true);
+}
+function limitReach(ch, up, lo, target, maxFrac) {
+  const hip = ch.group.worldToLocal(ch.rig.B[up].getWorldPosition(new V3()));
+  const maxD = (ch.rig.len[up] + ch.rig.len[lo]) * maxFrac;
+  const delta = target.clone().sub(hip); const d = delta.length();
+  if (d > maxD && d > 1e-5) target.copy(hip).addScaledVector(delta, maxD / d);
+  return target;
+}
+function posePlayerLegs(ch, ph, loco, run, fwd, side, plant, aim) {
+  const move = clamp(loco, 0, 1) * (1 - 0.92 * plant);
+  const fwdW = clamp(fwd, -1, 1), sideW = clamp(side, -1, 1);
+  const back = fwdW < -0.12 ? 1 : 0;
+  const fwdAmt = Math.abs(fwdW), sideAmt = Math.abs(sideW);
+  const lateral = sideAmt > fwdAmt + 0.08;
+  const stride = (lateral ? 0.14 : 0.54 + 0.28 * run) * move * (back ? 0.94 : 1) * Math.max(lateral ? 0.35 : 0.30, fwdAmt);
+  const liftH = (lateral ? 0.22 + 0.10 * run : 0.28 + 0.22 * run) * move;
+  const stance = 0.14 + 0.03 * plant + (lateral ? 0.04 : 0.02) * sideAmt * move + 0.02 * aim;
+  const reach = move > 0.12 ? (lateral ? 0.85 : 0.80) - 0.04 * run : 0.95;
+  for (const [s, sg, off] of [['l', 1, 0], ['r', -1, Math.PI]]) {
+    const swing = Math.sin(ph + off);
+    const lift = Math.max(0, Math.cos(ph + off));
+    const lead = sideW === 0 ? 0.5 : (sg * sideW > 0 ? 1 : 0.18);
+    const z = lateral
+      ? 0.03 + swing * 0.06 * move
+      : (back ? -1 : 1) * swing * stride + 0.04 * move + 0.02;
+    const x = lateral
+      ? sg * stance + sideW * (0.12 + 0.34 * lift * lead + 0.10 * (1 - lift) * (1 - lead) + 0.06 * Math.max(0, swing)) * move
+      : sg * (stance + 0.04 * lift * move);
+    const y = 0.062 + lift * liftH * (lateral && lead < 0.5 ? 0.62 : 1);
+    const foot = limitReach(ch, 'thigh_' + s, 'calf_' + s, new V3(x, y, z), reach);
+    const pole = new V3(sg * (0.36 + 0.14 * lift * move + 0.16 * sideAmt * move), 0.38, 0.58 + 0.12 * (1 - lift) * move);
+    ik(ch, 'thigh_' + s, 'calf_' + s, foot, pole);
+    const pitch = -0.04 + 0.58 * lift * move - 0.18 * (1 - lift) * move + 0.05 * plant;
+    pointM(ch, 'foot_' + s, conv(sg * 0.04 + sideW * 0.12 * lift * move, -0.74, pitch));
+  }
+}
+function posePlayerArms(ch, ph, loco, run, fwd, side, idleT, plant) {
+  const move = clamp(loco, 0, 1) * (1 - 0.75 * plant);
+  const swingAmp = (0.50 + 0.28 * run) * move * (0.72 + 0.28 * Math.max(Math.abs(fwd), 0.82 * Math.abs(side)));
+  const breathe = Math.sin(idleT * 1.5) * 0.014 * (1 - move);
+  for (const [s, sg, off] of [['l', 1, 0], ['r', -1, Math.PI]]) {
+    const swing = -Math.sin(ph + off) * (fwd < -0.12 ? -0.90 : 1);
+    const fwdHand = Math.max(0, swing), backHand = Math.max(0, -swing);
+    const hand = new V3(
+      sg * (0.25 + 0.02 * (1 - move) + 0.13 * backHand * move + 0.07 * fwdHand * move + 0.05 * Math.abs(side) * move),
+      1.04 + breathe + 0.17 * fwdHand * move + 0.11 * run * move - 0.07 * backHand * move,
+      0.02 + swing * swingAmp
+    );
+    const pole = new V3(sg * (0.52 + 0.12 * backHand * move + 0.06 * move), 1.12 - 0.05 * run * move, -0.08 - 0.22 * backHand * move - 0.10 * run * move);
+    rotLocal(ch, 'clavicle_' + s, ZAX, sg * (0.06 + 0.06 * move + 0.05 * backHand * move));
+    ik(ch, 'upperarm_' + s, 'lowerarm_' + s, limitReach(ch, 'upperarm_' + s, 'lowerarm_' + s, hand, 0.86), pole);
+    const elbow = ch.group.worldToLocal(ch.rig.B['lowerarm_' + s].getWorldPosition(new V3()));
+    pointM(ch, 'hand_' + s, hand.clone().sub(elbow).normalize());
+  }
+}
+function ikLegWorld(ch, side, worldT) {
+  const up = 'thigh_' + side, lo = 'calf_' + side;
+  if (!ch.rig.B[up] || !ch.rig.B[lo]) return;
+  const localT = ch.group.worldToLocal(worldT.clone());
+  const pole = new V3(side === 'l' ? 0.18 : -0.18, 0.55, 0.42);
+  ik(ch, up, lo, localT, pole);
+}
 const UPPER = ['spine_02', 'spine_03', 'neck_01', 'head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'];
 const BLADE = -0.18; // about 10 degrees off the aim line: the torso is turned toward the reticle so both arms and the pistol read // body turned left of the aim line so the gun arm reads from the over-shoulder camera
 const YAX = new V3(0, 1, 0);
@@ -386,7 +455,7 @@ async function survivorBuffer() {
   throw new Error('Character file missing. Expected character/survivor.glb.js next to index.html.');
 }
 
-const player = { group: new THREE.Group(), rig: null, restMin: 0, pos: new V3(), vel: new V3(), heading: Math.PI, hp: 100, ammo: 12, reserve: 48, reloadT: 0, ph: 0, idleT: 0, aimT: 0, fireCd: 0, raiseT: 0, speed: 0, alive: true, groundOff: 0 };
+const player = { group: new THREE.Group(), rig: null, restMin: 0, pos: new V3(), vel: new V3(), heading: Math.PI, hp: 100, ammo: 12, reserve: 48, reloadT: 0, ph: 0, idleT: 0, aimT: 0, fireCd: 0, raiseT: 0, speed: 0, alive: true, groundOff: 0, locoF: 0, locoS: 0, plant: 0, footLock: null, footSide: 'l' };
 scene.add(player.group);
 let pistolMesh = null, holsterMesh = null;
 async function loadPlayer(buf) {
@@ -483,7 +552,16 @@ function bloodAt(p) { for (let k = 0; k < 4; k++) { const pf = puffs.find((x) =>
 let tracerT = 0, flashT = 0, hitT = 0, dmgT = 0;
 
 // ---------------------------------------------------------------- camera
-const cam = { yaw: 0, pitch: -0.08, dist: 3.4 };
+const cam = { yaw: 0, pitch: -0.08, dist: 3.4, follow: new V3(), followVel: new V3(), followReady: false };
+function dampAxis(cur, tgt, vel, dt, smoothTime) {
+  const omega = 2 / Math.max(0.0001, smoothTime);
+  const x = omega * dt;
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = cur - tgt;
+  const temp = (vel + omega * change) * dt;
+  const nextVel = (vel - omega * temp) * exp;
+  return [tgt + (change + temp) * exp, nextVel];
+}
 function camForward(out) { return out.set(-Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch)); }
 function rayAABB(o, d, b, tMax) { let t0 = 0, t1 = tMax; for (const [oa, da, mn, mx] of [[o.x, d.x, b.minX, b.maxX], [o.y, d.y, b.minY, b.maxY], [o.z, d.z, b.minZ, b.maxZ]]) { if (Math.abs(da) < 1e-8) { if (oa < mn || oa > mx) return Infinity; continue; } let a = (mn - oa) / da, c = (mx - oa) / da; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) return Infinity; } return t0; }
 function fovFix(v) { const asp = camera.aspect; return asp >= 1.3 ? v : (2 * Math.atan(Math.tan((v * Math.PI) / 360) * 1.3 / asp) * 180) / Math.PI; }
@@ -494,7 +572,16 @@ function updateCamera(dt) {
   const a = player.aimT; const f = camForward(new V3());
   const right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
   const portrait = TOUCH.supported && camera.aspect < 1;
-  const tgt = player.pos.clone().add(new V3(0, lerp(1.62, 1.5, a), 0)).addScaledVector(right, lerp(0.45, 1.35, a) * (portrait ? 0.56 : (TOUCH.supported && camera.aspect < 1.8 ? lerp(1, IPAD_LAND_AIM_K, a) : 1)));
+  if (!cam.followReady || dt <= 0) { cam.follow.copy(player.pos); cam.followVel.set(0, 0, 0); cam.followReady = true; }
+  else {
+    const st = 0.11;
+    let nx, nvx, ny, nvy, nz, nvz;
+    [nx, nvx] = dampAxis(cam.follow.x, player.pos.x, cam.followVel.x, dt, st);
+    [ny, nvy] = dampAxis(cam.follow.y, player.pos.y, cam.followVel.y, dt, st);
+    [nz, nvz] = dampAxis(cam.follow.z, player.pos.z, cam.followVel.z, dt, st);
+    cam.follow.set(nx, ny, nz); cam.followVel.set(nvx, nvy, nvz);
+  }
+  const tgt = cam.follow.clone().add(new V3(0, lerp(1.62, 1.5, a), 0)).addScaledVector(right, lerp(0.45, 1.35, a) * (portrait ? 0.56 : (TOUCH.supported && camera.aspect < 1.8 ? lerp(1, IPAD_LAND_AIM_K, a) : 1)));
   let dist = lerp(3.4, 2.5, a);
   for (const hb of HOUSES) { const t = rayAABB(tgt, f.clone().negate(), hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
   cam.curDist = dist; camera.position.copy(tgt).addScaledVector(f, -dist);
@@ -508,7 +595,8 @@ function updateCamera(dt) {
 function resetGame() {
   TOUCH.reset();
   const sx = roadX(219) - 2.6, sz = 219; player.pos.set(sx - CX, hData(sx, sz), sz - CZ); player.hp = 100; player.ammo = 12; player.reserve = 48; player.reloadT = 0; player.alive = true; player.heading = Math.PI; player.speed = 0;
-  cam.yaw = 0; cam.pitch = -0.15; // chase camera tilted down about 4 degrees (Canvas note)
+  player.vel.set(0, 0, 0); player.locoF = 0; player.locoS = 0; player.plant = 0; player.footLock = null;
+  cam.yaw = 0; cam.pitch = -0.15; cam.followReady = false; // chase camera tilted down about 4 degrees (Canvas note)
   A1.kills = 0; A1.shots = 0; A1.hits = 0; A1.time = 0;
   // opening wave: 4 zombies spread out along the road, the rest wait until kills ramp the wave up
   const starts = [[204.5, 181], [211.5, 166], [200.5, 152], [219, 190]];
@@ -585,39 +673,68 @@ function angLerp(a, b, t) { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.P
 function updatePlayer(dt, pad) {
   let mx = 0, my = 0;
   if (keys.KeyW || keys.ArrowUp) my -= 1; if (keys.KeyS || keys.ArrowDown) my += 1; if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
-  let run = keys.ShiftLeft || keys.ShiftRight; let aim = mouseAim || keys.KeyQ || A1.forceAim;
-  if (pad) { mx += pad.mx; my += pad.my; run = run || pad.run; aim = aim || pad.aim; cam.yaw -= pad.lx * 2.6 * dt * (aim ? 0.55 : 1); cam.pitch -= pad.ly * 1.8 * dt * (aim ? 0.55 : 1); if (pad.fireEdge) wantFire = true; if (pad.reloadEdge) wantReload = true; }
+  let runBlend = (keys.ShiftLeft || keys.ShiftRight) ? 1 : 0; let aim = mouseAim || keys.KeyQ || A1.forceAim;
+  if (pad) { mx += pad.mx; my += pad.my; runBlend = Math.max(runBlend, pad.run ? 1 : 0); aim = aim || pad.aim; cam.yaw -= pad.lx * 2.6 * dt * (aim ? 0.55 : 1); cam.pitch -= pad.ly * 1.8 * dt * (aim ? 0.55 : 1); if (pad.fireEdge) wantFire = true; if (pad.reloadEdge) wantReload = true; }
   if (TOUCH.supported) {
-    mx += TOUCH.mx; my += TOUCH.my; run = run || TOUCH.run; aim = aim || TOUCH.aim;
+    mx += TOUCH.mx; my += TOUCH.my; runBlend = Math.max(runBlend, TOUCH.runBlend || 0); aim = aim || TOUCH.aim;
     const tl = TOUCH.takeLook(); const ts = aim ? 0.0036 : 0.0055; cam.yaw -= tl.x * ts; cam.pitch -= tl.y * ts;
     if (TOUCH.fireHeld) wantFire = true; if (TOUCH.takeReload()) wantReload = true;
   }
   const sens = aim ? 0.0013 : 0.0022; cam.yaw -= mouseDX * sens; cam.pitch -= mouseDY * sens; mouseDX = mouseDY = 0; cam.pitch = clamp(cam.pitch, -0.6, 0.5);
   const mag = Math.min(1, Math.hypot(mx, my)); const reloading = player.reloadT > 0;
-  const target = mag * (aim ? 1.25 : run ? 4.3 : 1.7);
-  player.speed = lerp(player.speed, target, 1 - Math.exp(-dt * 8));
+  const maxSpd = aim ? 1.25 : lerp(1.7, 4.3, runBlend);
+  const targetSpd = mag * maxSpd;
+  let desX = 0, desZ = 0;
   if (mag > 0.01) {
     const f = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), r = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
-    const dir = f.multiplyScalar(-my).addScaledVector(r, mx).normalize();
-    player.pos.addScaledVector(dir, player.speed * dt);
-    if (!aim && player.raiseT <= 0) player.heading = angLerp(player.heading, Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 10));
+    const dir = f.multiplyScalar(-my).addScaledVector(r, mx); const L = dir.length() || 1;
+    desX = (dir.x / L) * targetSpd; desZ = (dir.z / L) * targetSpd;
   }
+  const accel = mag > 0.01 ? 10.5 : 7.2;
+  const kAcc = 1 - Math.exp(-dt * accel);
+  player.vel.x = lerp(player.vel.x, desX, kAcc); player.vel.z = lerp(player.vel.z, desZ, kAcc);
+  if (mag < 0.01 && Math.hypot(player.vel.x, player.vel.z) < 0.03) { player.vel.x = 0; player.vel.z = 0; }
+  const prevX = player.pos.x, prevZ = player.pos.z;
+  player.pos.x += player.vel.x * dt; player.pos.z += player.vel.z * dt;
   player.aimT = clamp(player.aimT + ((aim || player.raiseT > 0) && !reloading ? dt * 7 : -dt * 6), 0, 1);
-  if (aim || player.raiseT > 0) player.heading = angLerp(player.heading, cam.yaw + Math.PI - 0.035 + BLADE * clamp(player.aimT * 1.5, 0, 1), 1 - Math.exp(-dt * 18));
+  const face = (aim || player.raiseT > 0) ? cam.yaw + Math.PI - 0.035 + BLADE * clamp(player.aimT * 1.5, 0, 1) : cam.yaw + Math.PI;
+  player.heading = angLerp(player.heading, face, 1 - Math.exp(-dt * ((aim || player.raiseT > 0) ? 18 : 11)));
   collide(player.pos, 0.35); player.pos.y = groundY(player.pos.x, player.pos.z);
+  const dx = player.pos.x - prevX, dz = player.pos.z - prevZ, disp = Math.hypot(dx, dz);
+  const want = Math.hypot(player.vel.x, player.vel.z) * dt;
+  if (want > 1e-4 && disp < want * 0.45) { player.vel.x = dx / Math.max(dt, 1e-5); player.vel.z = dz / Math.max(dt, 1e-5); }
+  const gaitSpeed = dt > 1e-5 ? disp / dt : 0;
+  player.speed = gaitSpeed;
+  const hx = Math.sin(player.heading), hz = Math.cos(player.heading), rx = Math.cos(player.heading), rz = -Math.sin(player.heading);
+  const locF = disp > 1e-4 ? (dx * hx + dz * hz) / disp : 0;
+  const locS = disp > 1e-4 ? (dx * rx + dz * rz) / disp : 0;
+  const kLoco = 1 - Math.exp(-dt * 9);
+  player.locoF = lerp(player.locoF, locF, kLoco); player.locoS = lerp(player.locoS, locS, kLoco);
+  const plantTgt = (gaitSpeed < 0.12 && mag < 0.01) ? 1 : 0;
+  player.plant = lerp(player.plant, plantTgt, 1 - Math.exp(-dt * (plantTgt ? 12 : 8)));
+  if (player.plant < 0.25) player.footLock = null;
   // weapon
   player.fireCd -= dt; player.raiseT -= dt;
   if (wantFire && player.fireCd <= 0) { if (player.aimT < 0.5) player.raiseT = 0.7; shoot(); }
   wantFire = false; if (wantReload) startReload(); wantReload = false;
   if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { const need = 12 - player.ammo, take = Math.min(need, player.reserve); player.ammo += take; player.reserve -= take; } }
-  // animation
-  const walk = clamp(player.speed / 1.7, 0, 1), runA = clamp((player.speed - 1.7) / 2.6, 0, 1);
-  const cycle = lerp(1.35, 2.3, runA); player.ph += (dt * player.speed / cycle) * Math.PI * 2; player.idleT += dt;
+  // animation from actual ground speed
+  const walk = clamp(gaitSpeed / 1.7, 0, 1), runA = clamp((gaitSpeed - 1.7) / 2.6, 0, 1);
+  const cycle = lerp(1.48, 1.92, runA);
+  if (gaitSpeed > 0.08) player.ph += (dt * gaitSpeed / cycle) * Math.PI * 2;
+  player.idleT += dt;
   const g = player.group; g.position.copy(player.pos); g.rotation.set(0, player.heading, 0); g.updateMatrixWorld(true);
   const rig = player.rig; resetRig(rig); g.updateMatrixWorld(true);
-  rotLocal({ rig, group: g }, 'spine_01', XAX, ((5 + 9 * runA) * Math.PI) / 180 * walk);
-  poseLegs(player, player.ph, walk, runA, false);
-  poseArmsWalk(player, player.ph, walk, runA, player.idleT);
+  const loco = clamp(walk + runA, 0, 1);
+  const bob = (0.020 + 0.018 * runA) * loco * Math.abs(Math.sin(player.ph));
+  crouchPelvis(player, 0.054 + 0.072 * loco + 0.040 * runA + 0.024 * player.aimT + 0.010 * player.plant + bob, player.locoS * 0.060 * loco);
+  g.updateMatrixWorld(true);
+  rotLocal({ rig, group: g }, 'spine_01', XAX, ((10 + 14 * runA) * Math.PI) / 180 * loco * Math.max(0.25, Math.abs(player.locoF)));
+  rotLocal({ rig, group: g }, 'spine_01', ZAX, Math.sin(player.ph) * 0.08 * loco - player.locoS * 0.14 * loco);
+  rotLocal({ rig, group: g }, 'spine_02', YAX, -Math.sin(player.ph) * 0.14 * loco);
+  rotLocal({ rig, group: g }, 'spine_01', XAX, Math.sin(player.idleT * 1.5) * 0.012 * (1 - loco));
+  posePlayerLegs(player, player.ph, loco, runA, player.locoF, player.locoS, player.plant, player.aimT);
+  posePlayerArms(player, player.ph, loco, runA, player.locoF, player.locoS, player.idleT, player.plant);
   if (player.aimT > 0.001) {
     const saved = UPPER.map((n) => rig.B[n] ? rig.B[n].quaternion.clone() : null);
     for (const n of UPPER) if (rig.B[n]) rig.B[n].quaternion.copy(rig.rest[n]);
@@ -625,7 +742,17 @@ function updatePlayer(dt, pad) {
     const t = player.aimT * player.aimT * (3 - 2 * player.aimT);
     UPPER.forEach((n, i) => { if (saved[i]) { const aq = rig.B[n].quaternion.clone(); rig.B[n].quaternion.copy(saved[i]).slerp(aq, t); } });
   }
-  curl(player, 'r', player.aimT > 0.3 ? 0.9 : 0.45, 0.4); curl(player, 'l', player.aimT > 0.3 ? 0.8 : 0.45, 0.4);
+  if (player.plant > 0.35 && rig && rig.B.foot_l && rig.B.foot_r) {
+    g.updateMatrixWorld(true);
+    const fl = rig.B.foot_l.getWorldPosition(new V3()), fr = rig.B.foot_r.getWorldPosition(new V3());
+    if (!player.footLock) {
+      player.footSide = fl.y <= fr.y ? 'l' : 'r';
+      const src = player.footSide === 'l' ? fl : fr;
+      player.footLock = new V3(src.x, src.y, src.z);
+    }
+    ikLegWorld(player, player.footSide, player.footLock);
+  }
+  curl(player, 'r', player.aimT > 0.3 ? 0.9 : 0.38, 0.35); curl(player, 'l', player.aimT > 0.3 ? 0.8 : 0.38, 0.35);
   if (reloading) { rotLocal(player, 'hand_l', XAX, Math.sin(player.reloadT * 9) * 0.3); }
   g.updateMatrixWorld(true); const off = groundRig(player); player.groundOff = lerp(player.groundOff, off, 1 - Math.exp(-dt * 20)); g.position.y = player.pos.y + player.groundOff;
   if (pistolMesh) pistolMesh.visible = player.aimT > 0.35; if (holsterMesh) holsterMesh.visible = player.aimT <= 0.35;
@@ -708,6 +835,12 @@ A1.meshX = () => { player.group.updateMatrixWorld(true); const out = []; const v
 A1.horizon = () => { const cam2 = camera; const d = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)).multiplyScalar(5000).add(camera.position).project(camera); return +(((1 - d.y) / 2) * 100).toFixed(1); };
 A1.pause = () => { if (A1.state === 'play') pauseGame(); };
 A1.touchState = () => ({ supported: TOUCH.supported, mx: TOUCH.mx, my: TOUCH.my, run: TOUCH.run, aim: TOUCH.aim, fire: TOUCH.fireHeld });
+A1.limbs = () => {
+  const B = player.rig.B, g = player.group; g.updateMatrixWorld(true);
+  const loc = (n) => { const p = g.worldToLocal(B[n].getWorldPosition(new V3())); return [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3)]; };
+  const bend = (a, b, c) => { const A = B[a].getWorldPosition(new V3()), C = B[b].getWorldPosition(new V3()), D = B[c].getWorldPosition(new V3()); const u = C.clone().sub(A).normalize(), v = D.clone().sub(C).normalize(); return +(180 - Math.acos(clamp(u.dot(v), -1, 1)) * 180 / Math.PI).toFixed(1); };
+  return { elbowL: bend('upperarm_l', 'lowerarm_l', 'hand_l'), elbowR: bend('upperarm_r', 'lowerarm_r', 'hand_r'), kneeL: bend('thigh_l', 'calf_l', 'foot_l'), kneeR: bend('thigh_r', 'calf_r', 'foot_r'), handL: loc('hand_l'), handR: loc('hand_r'), footL: loc('foot_l'), footR: loc('foot_r'), aimT: +player.aimT.toFixed(2), loco: +clamp(player.speed / 1.7, 0, 1).toFixed(2), plant: +player.plant.toFixed(2) };
+};
 
 // ---------------------------------------------------------------- boot
 (async function boot() {

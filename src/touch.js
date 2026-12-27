@@ -6,14 +6,14 @@ const coarse = !!(window.matchMedia && matchMedia('(any-pointer: coarse)').match
 const hasTouch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
 export const TOUCH = {
   supported: forced === '1' ? true : forced === '0' ? false : coarse && hasTouch,
-  mx: 0, my: 0, run: false, aim: false, fireHeld: false,
+  mx: 0, my: 0, run: false, runBlend: 0, aim: false, fireHeld: false,
   _lookX: 0, _lookY: 0, _reload: false, _fireEdge: false, _lastTouch: 0, _vis: null,
   takeLook() { const o = { x: this._lookX, y: this._lookY }; this._lookX = this._lookY = 0; return o; },
   takeReload() { const r = this._reload; this._reload = false; return r; },
   takeFire() { const f = this._fireEdge; this._fireEdge = false; return f; },
   recentTouch() { return performance.now() - this._lastTouch < 900; },
-  reset() { this.mx = this.my = 0; this.run = false; this.aim = false; this.fireHeld = false; this._lookX = this._lookY = 0; if (this._ui) this._ui.sync(); },
-  setVisible(v) { if (this._vis === v) return; document.documentElement.classList.toggle('playing', v); window.dispatchEvent(new Event('resize')); const t = document.getElementById('touch'); if (t) t.classList.toggle('hidden', !v || !this.supported); if (!v) { this.mx = this.my = 0; this.run = false; this.fireHeld = false; if (this._ui) this._ui.clearAll(); } },
+  reset() { this.mx = this.my = 0; this.run = false; this.runBlend = 0; this.aim = false; this.fireHeld = false; this._lookX = this._lookY = 0; if (this._ui) this._ui.sync(); },
+  setVisible(v) { if (this._vis === v) return; document.documentElement.classList.toggle('playing', v); window.dispatchEvent(new Event('resize')); const t = document.getElementById('touch'); if (t) t.classList.toggle('hidden', !v || !this.supported); if (!v) { this.mx = this.my = 0; this.run = false; this.runBlend = 0; this.fireHeld = false; if (this._ui) this._ui.clearAll(); } },
 };
 
 // debug and test hook: ?safe=left,top,bottom,right (px) pretends the device has those safe-area insets
@@ -51,10 +51,12 @@ if (TOUCH.supported) {
     const p = gpos(e); let dx = p.x - mc.x, dy = p.y - mc.y; const L = Math.hypot(dx, dy); const k = L > RADIUS ? RADIUS / L : 1; dx *= k; dy *= k;
     knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
     const m = Math.min(1, Math.hypot(dx, dy) / RADIUS); const dead = 0.12; const mag = m < dead ? 0 : (m - dead) / (1 - dead);
-    const ang = Math.atan2(dy, dx); TOUCH.mx = Math.cos(ang) * mag; TOUCH.my = Math.sin(ang) * mag; TOUCH.run = m > 0.86;
+    const ang = Math.atan2(dy, dx); TOUCH.mx = Math.cos(ang) * mag; TOUCH.my = Math.sin(ang) * mag;
+    TOUCH.runBlend = m <= 0.68 ? 0 : Math.min(1, (m - 0.68) / 0.32);
+    TOUCH.run = TOUCH.runBlend > 0.55;
     stick.classList.toggle('run', TOUCH.run);
   };
-  const endStick = () => { movePtr = null; TOUCH.mx = TOUCH.my = 0; TOUCH.run = false; knob.style.transform = 'translate(0,0)'; stick.classList.remove('free', 'run'); stick.style.removeProperty('--sx'); stick.style.removeProperty('--sy'); };
+  const endStick = () => { movePtr = null; TOUCH.mx = TOUCH.my = 0; TOUCH.run = false; TOUCH.runBlend = 0; knob.style.transform = 'translate(0,0)'; stick.classList.remove('free', 'run'); stick.style.removeProperty('--sx'); stick.style.removeProperty('--sy'); };
   moveZone.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || movePtr !== null) return; movePtr = e.pointerId; try { moveZone.setPointerCapture(e.pointerId); } catch (x) {} mc = gpos(e); placeStick(mc); updStick(e); e.preventDefault(); });
   moveZone.addEventListener('pointermove', (e) => { if (e.pointerId === movePtr) { updStick(e); e.preventDefault(); } });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) moveZone.addEventListener(ev, (e) => { if (e.pointerId === movePtr) endStick(); });
