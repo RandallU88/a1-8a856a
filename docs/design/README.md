@@ -1,6 +1,6 @@
 # Area 1 design references
 
-Canvas concept art and breakdowns for **Area 1: Beyond the Walls**. These files are the delivered archives, kept as-is. Approved PDFs and storyboard text were not rewritten.
+Canvas concept art and breakdowns for **Area 1: Beyond the Walls**. Design files are the delivered archives, kept as-is. Approved PDFs and storyboard text were not rewritten. The archive helper scripts under `model_sheets/_tools/` were left out.
 
 Canon names live in story bible Draft 5. The playable GitHub Pages files at the repo root are unchanged.
 
@@ -12,7 +12,7 @@ Canon names live in story bible Draft 5. The playable GitHub Pages files at the 
 | [`storyboard/`](storyboard/) | `area1_storyboard_massillon.pdf` (18 pages, 29 panels), `storyboard.md`, `panels.json`, `preview_contact_sheet.jpg` | Storyboard **Revision 3**, based on story bible **Draft 4** |
 | [`model_sheets/`](model_sheets/) | Compiled `area1_model_sheets.pdf` (46 sheets), individual JPG sheets by character/enemy/unit folder, `lineup.jpg`, `_contact_board.jpg` | Model sheets use **Draft 5** names (Wayne Clifford / Traveler, M.A.I.O.R.) |
 
-Also in `model_sheets/`: `_sheets.txt` (sheet path list from the archive) and `_tools/` (the scripts that built the sheets). Those scripts still point at `/workspace/area1-story/` and are not needed to read the art.
+Also in `model_sheets/`: `_sheets.txt` (sheet path list from the archive). The nine `_tools/` helper scripts from the zip are not in this folder.
 
 ## Draft 4 names on the Rev 3 storyboard
 
@@ -32,4 +32,4 @@ The archives do not include the crop folders the markdown points at:
 - Breakdown markdown references `img/*.jpg` crops. Those folders were not in the zip. Use the preview JPGs and the PDFs.
 - Storyboard markdown references `panels/panel_01.png` through `panel_29.png`. Those PNGs were not in the zip. Use the 18-page PDF and `preview_contact_sheet.jpg`.
 
-The model-sheet zips contain **51** individual JPG sheets in the character/enemy/unit folders (45 turnaround/expression/pose/behavior/orthographic/gear sheets listed for the compiled PDF, plus 6 `*_front_ref.jpg` files), not 61. `lineup.jpg` and `_contact_board.jpg` are extra overview images. No duplicate files were in the archives.
+The model-sheet zips contain **51** individual JPG sheets in the character/enemy/unit folders (45 turnaround/expression/pose/behavior/orthographic/gear sheets listed for the compiled PDF, plus 6 `*_front_ref.jpg` files), not 61. `lineup.jpg` and `_contact_board.jpg` are extra overview images. No duplicate files were in the archives. The part2 zip also held nine `_tools/*.py` helper scripts; those were not committed.
