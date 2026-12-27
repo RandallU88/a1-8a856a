@@ -13,7 +13,7 @@ export const TOUCH = {
   takeFire() { const f = this._fireEdge; this._fireEdge = false; return f; },
   recentTouch() { return performance.now() - this._lastTouch < 900; },
   reset() { this.mx = this.my = 0; this.run = false; this.aim = false; this.fireHeld = false; this._lookX = this._lookY = 0; if (this._ui) this._ui.sync(); },
-  setVisible(v) { if (this._vis === v) return; document.documentElement.classList.toggle('playing', v); window.dispatchEvent(new Event('resize')); const t = document.getElementById('touch'); if (t) t.classList.toggle('hidden', !v); if (!v) { this.mx = this.my = 0; this.run = false; this.fireHeld = false; if (this._ui) this._ui.clearAll(); } },
+  setVisible(v) { if (this._vis === v) return; document.documentElement.classList.toggle('playing', v); window.dispatchEvent(new Event('resize')); const t = document.getElementById('touch'); if (t) t.classList.toggle('hidden', !v || !this.supported); if (!v) { this.mx = this.my = 0; this.run = false; this.fireHeld = false; if (this._ui) this._ui.clearAll(); } },
 };
 
 // debug and test hook: ?safe=left,top,bottom,right (px) pretends the device has those safe-area insets
