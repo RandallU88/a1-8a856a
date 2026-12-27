@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SCENE } from './scene_data.js';
 import { TOUCH } from './touch.js';
-import { CX, CZ, HOUSES, TREE_COLLIDERS, PROP_COLLIDERS, BOUND_R, PALETTE, hData, groundY, roadX, buildWorld, applyEnvQuality } from './environment.js';
+import { CX, CZ, HOUSES, TREE_COLLIDERS, PROP_COLLIDERS, BOUND_R, PALETTE, hData, groundY, snowY, roadX, buildWorld, applyEnvQuality } from './environment.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const A1 = (window.__A1 = { ready: false, state: 'loading', errors: [], fps: 0, frames: 0, kills: 0, shots: 0, hits: 0 });
 {
   const hideDraft = document.createElement('style');
-  hideDraft.textContent = '#draftTag,html.playing #draftTag{display:none!important}';
+  hideDraft.textContent = '#draftTag,html.playing #draftTag{display:none!important}.touch #ammoP{transform:scale(.82);transform-origin:top right}.touch #killsP{transform:scale(.82);transform-origin:top left}';
   document.head.appendChild(hideDraft);
   const tag = document.getElementById('draftTag');
   if (tag) tag.hidden = true;
@@ -295,7 +295,7 @@ function updateCamera(dt) {
 // ---------------------------------------------------------------- game flow
 function resetGame() {
   TOUCH.reset();
-  const sx = roadX(219) - 2.6, sz = 219; player.pos.set(sx - CX, hData(sx, sz), sz - CZ); player.hp = 100; player.ammo = 12; player.reserve = 48; player.reloadT = 0; player.alive = true; player.heading = Math.PI; player.speed = 0;
+  const sx = roadX(219) - 2.6, sz = 219; player.pos.set(sx - CX, snowY(sx - CX, sz - CZ), sz - CZ); player.hp = 100; player.ammo = 12; player.reserve = 48; player.reloadT = 0; player.alive = true; player.heading = Math.PI; player.speed = 0;
   cam.yaw = 0; cam.pitch = -0.15; // chase camera tilted down about 4 degrees (Canvas note)
   A1.kills = 0; A1.shots = 0; A1.hits = 0; A1.time = 0;
   // opening wave: 4 zombies spread out along the road, the rest wait until kills ramp the wave up
@@ -395,7 +395,7 @@ function updatePlayer(dt, pad) {
   }
   player.aimT = clamp(player.aimT + ((aim || player.raiseT > 0) && !reloading ? dt * 7 : -dt * 6), 0, 1);
   if (aim || player.raiseT > 0) player.heading = angLerp(player.heading, cam.yaw + Math.PI - 0.035 + BLADE * clamp(player.aimT * 1.5, 0, 1), 1 - Math.exp(-dt * 18));
-  collide(player.pos, 0.35); player.pos.y = groundY(player.pos.x, player.pos.z);
+  collide(player.pos, 0.35); player.pos.y = snowY(player.pos.x, player.pos.z);
   // weapon
   player.fireCd -= dt; player.raiseT -= dt;
   if (wantFire && player.fireCd <= 0) { if (player.aimT < 0.5) player.raiseT = 0.7; shoot(); }
@@ -499,7 +499,7 @@ A1.meshX = () => { player.group.updateMatrixWorld(true); const out = []; const v
 A1.horizon = () => { const cam2 = camera; const d = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)).multiplyScalar(5000).add(camera.position).project(camera); return +(((1 - d.y) / 2) * 100).toFixed(1); };
 A1.pause = () => { if (A1.state === 'play') pauseGame(); };
 A1.touchState = () => ({ supported: TOUCH.supported, mx: TOUCH.mx, my: TOUCH.my, run: TOUCH.run, aim: TOUCH.aim, fire: TOUCH.fireHeld });
-A1.setView = (x, z, yaw, pitch) => { player.pos.set(x, groundY(x, z), z); cam.yaw = yaw; cam.pitch = pitch; updateCamera(0); };
+A1.setView = (x, z, yaw, pitch) => { player.pos.set(x, snowY(x, z), z); cam.yaw = yaw; cam.pitch = pitch; updateCamera(0); };
 A1.worldInfo = () => ({ tris: A1.worldTris, trees: A1.trees, cars: A1.cars, mailboxes: A1.mailboxes, fences: A1.fences, fps: A1.fps, calls: A1.calls, quality });
 
 // ---------------------------------------------------------------- boot

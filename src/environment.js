@@ -31,6 +31,28 @@ export function hData(x, z) {
   return GRID[j][i] * (1 - a) * (1 - b) + GRID[j][i + 1] * a * (1 - b) + GRID[j + 1][i] * (1 - a) * b + GRID[j + 1][i + 1] * a * b;
 }
 export const groundY = (X, Z) => hData(X + CX, Z + CZ);
+function lerp(a, b, t) { return a + (b - a) * t; }
+function bankLift(offset) {
+  const prof = [[3.7, 0.03], [4.2, 0.46], [4.85, 0.82], [5.55, 0.4], [6.45, 0.04]];
+  if (offset <= prof[0][0] || offset >= prof[prof.length - 1][0]) return 0;
+  for (let i = 0; i < prof.length - 1; i++) {
+    const [o0, h0] = prof[i], [o1, h1] = prof[i + 1];
+    if (offset >= o0 && offset <= o1) return lerp(h0, h1, (offset - o0) / (o1 - o0));
+  }
+  return 0;
+}
+function walkLift(offset) {
+  if (offset < 3.42 || offset > 5.2) return 0;
+  if (offset < 3.58) return 0.04;
+  if (offset < 3.78) return 0.09;
+  return 0.08;
+}
+export function snowSurfaceY(x, z) {
+  const road = nearestRoad(x, z);
+  const offset = Math.hypot(x - road.x, z - road.z);
+  return hData(x, z) + Math.max(walkLift(offset), bankLift(offset));
+}
+export const snowY = (X, Z) => snowSurfaceY(X + CX, Z + CZ);
 
 const phillips = [];
 for (const r of SCENE.roads) if (r.name === 'ROAD A') phillips.push(...r.pts);
@@ -237,7 +259,13 @@ function addBox(acc, x0, y0, z0, x1, y1, z1, col, uv = 0.35) {
   for (const f of faces) {
     const a = new V3(...f[0]), b = new V3(...f[1]), c = new V3(...f[2]), d = new V3(...f[3]);
     const u = Math.hypot(b.x - a.x, b.z - a.z) * uv, v = Math.abs(c.y - b.y) * uv || Math.hypot(c.x - b.x, c.z - b.z) * uv;
-    acc.quad(a, b, c, d, [0, 0], [u, 0], [u, v], [0, v], col);
+    const nu = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.7));
+    const nv = Math.max(1, Math.round(Math.hypot(d.x - a.x, d.y - a.y, d.z - a.z) / 0.7));
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const s0 = i / nu, s1 = (i + 1) / nu, t0 = j / nv, t1 = (j + 1) / nv;
+      const p = (s, t) => a.clone().lerp(b, s).lerp(d.clone().lerp(c, s), t);
+      acc.quad(p(s0, t0), p(s1, t0), p(s1, t1), p(s0, t1), [u * s0, v * t0], [u * s1, v * t0], [u * s1, v * t1], [u * s0, v * t1], col);
+    }
   }
 }
 function addBoxC(acc, x0, y0, z0, x1, y1, z1, col) {
@@ -784,90 +812,150 @@ function buildPolesAndWires(props, wires, quality) {
   }
 }
 
+function subQuad(acc, P, a, b, c, d, col, nu = 2, nv = 2) {
+  const pt = (s, t) => {
+    const ab = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
+    const dc = [d[0] + (c[0] - d[0]) * s, d[1] + (c[1] - d[1]) * s, d[2] + (c[2] - d[2]) * s];
+    return P(ab[0] + (dc[0] - ab[0]) * t, ab[1] + (dc[1] - ab[1]) * t, ab[2] + (dc[2] - ab[2]) * t);
+  };
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const s0 = i / nu, s1 = (i + 1) / nu, t0 = j / nv, t1 = (j + 1) / nv;
+    acc.quad(pt(s0, t0), pt(s1, t0), pt(s1, t1), pt(s0, t1), col);
+  }
+}
+
+function addClosedTire(rust, P, wx, wz) {
+  const segs = 24, r = 0.34, hw = 0.125, cy = 0.34, rimR = 0.205, hubR = 0.078;
+  const tire = C('#1a1c20'), wall = C('#22262c'), rim = C('#8e99a3'), hub = C('#3d454e'), cap = C('#c5ced6');
+  const ring = (rad, a) => [cy + Math.sin(a) * rad, wz + Math.cos(a) * rad];
+  for (let k = 0; k < segs; k++) {
+    const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
+    const [y0, z0] = ring(r, a0), [y1, z1] = ring(r, a1);
+    rust.quad(P(wx - hw, y0, z0), P(wx + hw, y0, z0), P(wx + hw, y1, z1), P(wx - hw, y1, z1), tire);
+    const [iy0, iz0] = ring(rimR, a0), [iy1, iz1] = ring(rimR, a1);
+    const [hy0, hz0] = ring(hubR, a0), [hy1, hz1] = ring(hubR, a1);
+    for (const side of [-1, 1]) {
+      const x = wx + side * hw;
+      // Solid filled sidewall so the wheel reads as a closed cylinder, not a hollow ring.
+      rust.tri(P(x, cy, wz), P(x, y0, z0), P(x, y1, z1), wall);
+      rust.quad(P(x + side * 0.01, iy0, iz0), P(x + side * 0.01, hy0, hz0), P(x + side * 0.01, hy1, hz1), P(x + side * 0.01, iy1, iz1), rim);
+      rust.tri(P(x + side * 0.016, cy, wz), P(x + side * 0.016, hy0, hz0), P(x + side * 0.016, hy1, hz1), hub);
+      const [cy0, cz0] = ring(hubR * 0.42, a0), [cy1, cz1] = ring(hubR * 0.42, a1);
+      rust.tri(P(x + side * 0.02, cy, wz), P(x + side * 0.02, cy0, cz0), P(x + side * 0.02, cy1, cz1), cap);
+    }
+  }
+}
+
 function addCar(rust, snowAcc, x, z, yaw, buried, tone) {
-  const y = hData(x, z);
   const X = x - CX, Z = z - CZ;
   const c = Math.cos(yaw), s = Math.sin(yaw);
-  const xf = (lx, ly, lz) => new V3(X + lx * c - lz * s, y + ly, Z + lx * s + lz * c);
-  const body = C(tone), glass = C('#2A343E'), tire = C('#1c1e22'), well = C('#1a1e22'), plate = C('#c5c8cc');
-  const sink = buried ? 0.05 : 0.0;
-  const P = (lx, ly, lz) => xf(lx, ly - sink, lz);
-  const q = (a, b, d, e, col, acc = rust) => acc.quad(P(...a), P(...b), P(...d), P(...e), col);
-  // Lofted sedan: nose, sloped hood, raked windshield, chamfered roof, rear glass, trunk.
+  const sample = (lx, lz) => snowSurfaceY(x + lx * c - lz * s, z + lx * s + lz * c);
+  const front = (sample(-0.90, 1.32) + sample(0.90, 1.32)) * 0.5;
+  const rear = (sample(-0.90, -1.32) + sample(0.90, -1.32)) * 0.5;
+  const pitch = clamp(Math.atan2(front - rear, 2.64), -4 * Math.PI / 180, 4 * Math.PI / 180);
+  const surface = (front + rear) * 0.5;
+  // Sit the tires about mid-wheel in the snow, with the cabin and rear bumper clear.
+  const y = surface - 0.18;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const xf = (lx, ly, lz) => {
+    const y2 = ly * cp - lz * sp;
+    const z2 = ly * sp + lz * cp;
+    return new V3(X + lx * c - z2 * s, y + y2, Z + lx * s + z2 * c);
+  };
+  const body = C(tone), glass = C('#2A343E'), well = C('#14171b'), plate = C('#c5c8cc'), bumper = C('#2a2e33'), lamp = C('#6a2428');
+  const P = (lx, ly, lz) => xf(lx, ly, lz);
+  const q = (a, b, d, e, col, acc = rust, nu = 3, nv = 2) => subQuad(acc, P, a, b, d, e, col, nu, nv);
+  // z, half-width, rocker, belt, top, roof half-width, cabin glass
   const st = [
-    [2.22, 0.72, 0.28, 0.48, 0.54, 'body'],
-    [1.58, 0.86, 0.28, 0.56, 0.68, 'body'],
-    [0.72, 0.92, 0.28, 0.68, 0.92, 'body'],
-    [0.22, 0.90, 0.28, 0.78, 1.48, 'glass'],
-    [-0.58, 0.86, 0.28, 0.80, 1.52, 'roof'],
-    [-1.08, 0.88, 0.28, 0.76, 1.34, 'glass'],
-    [-1.58, 0.86, 0.28, 0.68, 0.94, 'body'],
-    [-2.16, 0.74, 0.28, 0.56, 0.72, 'body'],
+    [2.28, 0.70, 0.36, 0.54, 0.58, 0.58, 0],
+    [2.04, 0.82, 0.34, 0.62, 0.66, 0.70, 0],
+    [1.68, 0.88, 0.34, 0.70, 0.74, 0.78, 0],
+    [1.26, 0.91, 0.34, 0.78, 0.86, 0.82, 0],
+    [0.88, 0.92, 0.34, 0.86, 0.98, 0.80, 1],
+    [0.46, 0.90, 0.34, 0.90, 1.30, 0.74, 1],
+    [0.02, 0.89, 0.34, 0.92, 1.48, 0.72, 1],
+    [-0.46, 0.89, 0.34, 0.92, 1.50, 0.72, 1],
+    [-0.88, 0.89, 0.34, 0.92, 1.46, 0.72, 1],
+    [-1.20, 0.90, 0.34, 0.90, 1.24, 0.76, 1],
+    [-1.50, 0.91, 0.34, 0.86, 1.04, 0.82, 0],
+    [-1.78, 0.90, 0.34, 0.84, 1.00, 0.82, 0],
+    [-2.02, 0.88, 0.34, 0.82, 0.96, 0.80, 0],
+    [-2.22, 0.82, 0.36, 0.78, 0.90, 0.74, 0],
+    [-2.36, 0.70, 0.38, 0.72, 0.82, 0.62, 0],
   ];
-  const inWell = (z0, z1) => {
-    const mid = (z0 + z1) * 0.5;
-    return Math.abs(mid - 1.28) < 0.46 || Math.abs(mid + 1.28) < 0.46;
+  const archY = (z, rocker) => {
+    let yArch = rocker;
+    for (const wz of [-1.32, 1.32]) {
+      const dz = z - wz, R = 0.42;
+      if (Math.abs(dz) < R) yArch = Math.max(yArch, 0.34 + Math.sqrt(R * R - dz * dz));
+    }
+    return yArch;
   };
   for (let i = 0; i < st.length - 1; i++) {
-    const [z0, w0, r0, b0, t0, k0] = st[i], [z1, w1, r1, b1, t1] = st[i + 1];
-    const topW0 = w0 * (k0 === 'roof' || k0 === 'glass' ? 0.78 : 0.94);
-    const topW1 = w1 * (st[i + 1][5] === 'roof' || st[i + 1][5] === 'glass' ? 0.78 : 0.94);
-    if (inWell(z0, z1)) {
-      q([-w0, r0, z0], [-w1, r1, z1], [-w1, 0.56, z1], [-w0, 0.56, z0], well);
-      q([w0, 0.56, z0], [w1, 0.56, z1], [w1, r1, z1], [w0, r0, z0], well);
-      q([-w0, 0.56, z0], [-w1, 0.56, z1], [-w1, b1, z1], [-w0, b0, z0], body);
-      q([w0, b0, z0], [w1, b1, z1], [w1, 0.56, z1], [w0, 0.56, z0], body);
+    const [z0, w0, r0, b0, t0, rw0, g0] = st[i], [z1, w1, r1, b1, t1, rw1, g1] = st[i + 1];
+    const glassBay = g0 || g1;
+    const a0 = archY(z0, r0), a1 = archY(z1, r1);
+    if (a0 > r0 + 0.02 || a1 > r1 + 0.02) {
+      q([-w0, a0, z0], [-w1, a1, z1], [-w1, b1, z1], [-w0, b0, z0], body);
+      q([w0, b0, z0], [w1, b1, z1], [w1, a1, z1], [w0, a0, z0], body);
+      q([-w0, r0, z0], [-w1, r1, z1], [-w1, a1, z1], [-w0, a0, z0], well);
+      q([w0, a0, z0], [w1, a1, z1], [w1, r1, z1], [w0, r0, z0], well);
     } else {
       q([-w0, r0, z0], [-w1, r1, z1], [-w1, b1, z1], [-w0, b0, z0], body);
       q([w0, b0, z0], [w1, b1, z1], [w1, r1, z1], [w0, r0, z0], body);
     }
-    const sideCol = k0 === 'glass' ? glass : body;
-    q([-w0, b0, z0], [-w1, b1, z1], [-topW1, t1, z1], [-topW0, t0, z0], sideCol);
-    q([topW0, t0, z0], [topW1, t1, z1], [w1, b1, z1], [w0, b0, z0], sideCol);
-    q([-topW0, t0, z0], [topW0, t0, z0], [topW1, t1, z1], [-topW1, t1, z1], k0 === 'glass' ? glass : body);
+    const sideCol = glassBay ? glass : body;
+    q([-w0, b0, z0], [-w1, b1, z1], [-rw1, t1, z1], [-rw0, t0, z0], sideCol);
+    q([rw0, t0, z0], [rw1, t1, z1], [w1, b1, z1], [w0, b0, z0], sideCol);
+    const rearGlass = glassBay && Math.max(t0, t1) < 1.40 && Math.min(z0, z1) < -0.84;
+    q([-rw0, t0, z0], [rw0, t0, z0], [rw1, t1, z1], [-rw1, t1, z1], rearGlass ? glass : body);
     q([-w0, r0, z0], [w0, r0, z0], [w1, r1, z1], [-w1, r1, z1], well);
   }
   const nose = st[0], tail = st[st.length - 1];
-  q([-nose[1], nose[2], nose[0]], [nose[1], nose[2], nose[0]], [nose[1], nose[4], nose[0]], [-nose[1], nose[4], nose[0]], body);
-  q([tail[1], tail[2], tail[0]], [-tail[1], tail[2], tail[0]], [-tail[1], tail[4], tail[0]], [tail[1], tail[4], tail[0]], body);
-  q([-0.24, 0.42, -2.18], [0.24, 0.42, -2.18], [0.24, 0.56, -2.18], [-0.24, 0.56, -2.18], plate);
-  for (const [wx, wz] of [[-0.98, -1.28], [0.98, -1.28], [-0.98, 1.28], [0.98, 1.28]]) {
-    const segs = 10, r = 0.32, buryAt = buried ? 0.16 : 0.08;
-    for (let k = 0; k < segs; k++) {
-      const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
-      const y0 = Math.max(buryAt, 0.32 + Math.sin(a0) * r), y1 = Math.max(buryAt, 0.32 + Math.sin(a1) * r);
-      rust.quad(
-        xf(wx - 0.12, y0 - sink, wz + Math.cos(a0) * r), xf(wx + 0.12, y0 - sink, wz + Math.cos(a0) * r),
-        xf(wx + 0.12, y1 - sink, wz + Math.cos(a1) * r), xf(wx - 0.12, y1 - sink, wz + Math.cos(a1) * r), tire,
-      );
-    }
-  }
-  // Rounded snow follows the hood, windshield, and roof, and leaves the body sides and tires visible.
+  q([-nose[1], nose[2], nose[0]], [nose[1], nose[2], nose[0]], [nose[5], nose[4], nose[0]], [-nose[5], nose[4], nose[0]], body, rust, 4, 2);
+  q([tail[1], tail[2], tail[0]], [-tail[1], tail[2], tail[0]], [-tail[5], tail[4], tail[0]], [tail[5], tail[4], tail[0]], body, rust, 4, 3);
+  q([-tail[5], tail[4], tail[0]], [tail[5], tail[4], tail[0]], [tail[1], tail[3], tail[0]], [-tail[1], tail[3], tail[0]], body, rust, 4, 2);
+  q([-0.78, 0.36, 2.32], [0.78, 0.36, 2.32], [0.78, 0.52, 2.32], [-0.78, 0.52, 2.32], bumper, rust, 4, 1);
+  q([-0.74, 0.40, -2.40], [0.74, 0.40, -2.40], [0.74, 0.58, -2.40], [-0.74, 0.58, -2.40], bumper, rust, 4, 1);
+  q([-0.22, 0.62, -2.41], [0.22, 0.62, -2.41], [0.22, 0.76, -2.41], [-0.22, 0.76, -2.41], plate, rust, 1, 1);
+  q([-0.74, 0.78, -2.38], [-0.50, 0.78, -2.38], [-0.50, 0.92, -2.38], [-0.74, 0.92, -2.38], lamp, rust, 1, 1);
+  q([0.50, 0.78, -2.38], [0.74, 0.78, -2.38], [0.74, 0.92, -2.38], [0.50, 0.92, -2.38], lamp, rust, 1, 1);
+  q([-0.60, 0.88, 0.90], [0.60, 0.88, 0.90], [0.50, 1.28, 0.48], [-0.50, 1.28, 0.48], glass, rust, 3, 2);
+  q([-0.56, 1.42, -0.90], [0.56, 1.42, -0.90], [0.66, 1.04, -1.48], [-0.66, 1.04, -1.48], glass, rust, 4, 3);
+  q([-0.72, 1.00, -1.54], [0.72, 1.00, -1.54], [0.68, 0.96, -2.12], [-0.68, 0.96, -2.12], body, rust, 3, 2);
+  q([-0.74, 0.96, -2.12], [0.74, 0.96, -2.12], [0.70, 0.90, -2.28], [-0.70, 0.90, -2.28], body, rust, 3, 1);
+  for (const [wx, wz] of [[-0.98, -1.32], [0.98, -1.32], [-0.98, 1.32], [0.98, 1.32]]) addClosedTire(rust, P, wx, wz);
+  const snowBand = (z0, hw0, y0, z1, hw1, y1) => {
+    const crown0 = y0 + 0.05, crown1 = y1 + 0.05;
+    snowAcc.quad(P(-hw0 * 0.38, crown0, z0), P(hw0 * 0.38, crown0, z0), P(hw1 * 0.38, crown1, z1), P(-hw1 * 0.38, crown1, z1), SNOW);
+    snowAcc.quad(P(-hw0, y0, z0), P(-hw0 * 0.38, crown0, z0), P(-hw1 * 0.38, crown1, z1), P(-hw1, y1, z1), SNOW);
+    snowAcc.quad(P(hw0 * 0.38, crown0, z0), P(hw0, y0, z0), P(hw1, y1, z1), P(hw1 * 0.38, crown1, z1), SNOW);
+  };
   for (let i = 0; i < st.length - 1; i++) {
-    const [z0, w0, , , t0] = st[i], [z1, w1, , , t1] = st[i + 1];
-    const hw0 = w0 * 0.62, hw1 = w1 * 0.62;
-    const y0 = t0 + 0.02, y1 = t1 + 0.02;
-    const crown0 = y0 + 0.07, crown1 = y1 + 0.07;
-    snowAcc.quad(P(-hw0 * 0.32, crown0, z0), P(hw0 * 0.32, crown0, z0), P(hw1 * 0.32, crown1, z1), P(-hw1 * 0.32, crown1, z1), SNOW);
-    snowAcc.quad(P(-hw0, y0, z0), P(-hw0 * 0.32, crown0, z0), P(-hw1 * 0.32, crown1, z1), P(-hw1, y1, z1), SNOW);
-    snowAcc.quad(P(hw0 * 0.32, crown0, z0), P(hw0, y0, z0), P(hw1, y1, z1), P(hw1 * 0.32, crown1, z1), SNOW);
+    const [z0, , , , t0, rw0] = st[i], [z1, , , , t1, rw1] = st[i + 1];
+    if (Math.min(z0, z1) < -0.92) continue;
+    snowBand(z0, rw0 * 0.94, t0 + 0.02, z1, rw1 * 0.94, t1 + 0.02);
   }
-  snowAcc.quad(P(-1.15, 0.02, -2.28), P(1.15, 0.02, -2.28), P(1.15, 0.2, 2.28), P(-1.15, 0.2, 2.28), SHAD);
-  PROP_COLLIDERS.push({ minX: X - 1.15, maxX: X + 1.15, minZ: Z - 2.2, maxZ: Z + 2.2, minY: y - 0.2, maxY: y + 1.8 });
+  snowBand(0.88, 0.60, 1.00, 0.46, 0.54, 1.32);
+  PROP_COLLIDERS.push({ minX: X - 1.15, maxX: X + 1.15, minZ: Z - 2.3, maxZ: Z + 2.3, minY: y - 0.2, maxY: y + 1.8 });
+}
+
+function parkOffset(z, side) {
+  return roadX(z) + side * 7.55;
 }
 
 function buildCars(rust, snowAcc) {
   const R = rng(27);
   const tones = ['#4A5560', '#6B3438', '#7A6B5C'];
   const spots = [];
-  addCar(rust, snowAcc, roadX(208) - 5.2, 208, Math.PI, true, tones[0]);
-  addCar(rust, snowAcc, roadX(226) + 5.3, 226, 0.05, true, tones[1]);
-  addCar(rust, snowAcc, roadX(188) - 5.1, 188, Math.PI + 0.04, false, tones[2]);
+  addCar(rust, snowAcc, parkOffset(208, -1), 208, Math.PI, true, tones[0]);
+  addCar(rust, snowAcc, parkOffset(226, 1), 226, 0.05, true, tones[1]);
+  addCar(rust, snowAcc, parkOffset(188, -1), 188, Math.PI + 0.04, false, tones[2]);
   for (let z = CZ - 70; z < CZ + 70; z += 16 + R() * 10) {
     const side = R() < 0.5 ? -1 : 1;
-    const x = roadX(z) + side * (5.15 + R() * 0.35);
+    const x = parkOffset(z, side) + side * R() * 0.2;
     if (HOUSES.some((hb) => x - CX > hb.minX - 1 && x - CX < hb.maxX + 1 && z - CZ > hb.minZ - 1 && z - CZ < hb.maxZ + 1)) continue;
-    spots.push([x, z, side > 0 ? 0.08 : Math.PI + 0.05, R() < 0.55, tones[(R() * 3) | 0]]);
+    spots.push([x, z, side > 0 ? 0.04 : Math.PI + 0.03, R() < 0.55, tones[(R() * 3) | 0]]);
   }
   for (const s of spots) addCar(rust, snowAcc, s[0], s[1], s[2], s[3], s[4]);
   return spots.length;
@@ -904,13 +992,30 @@ function buildFences(props) {
     const z0 = face.mz + face.nz * 4.6;
     const x0 = face.mx + face.nx * 4.6;
     const len = Math.min(face.span * 0.9, 8);
+    const posts = [];
     for (let k = 0; k <= 6; k++) {
       const t = k / 6;
       const x = face.axis === 'x' ? face.mx - len / 2 + len * t : x0;
       const z = face.axis === 'z' ? face.mz - len / 2 + len * t : z0;
       if (distToRoads(x, z) < 4.2) continue;
-      const y = hData(x, z);
-      addBoxC(props, x - CX - 0.04, y, z - CZ - 0.04, x - CX + 0.04, y + 0.95, z - CZ + 0.04, wood);
+      const y = snowSurfaceY(x, z);
+      addBoxC(props, x - CX - 0.05, y - 0.04, z - CZ - 0.05, x - CX + 0.05, y + 0.95, z - CZ + 0.05, wood);
+      posts.push([x, z, y]);
+    }
+    for (let k = 0; k < posts.length - 1; k++) {
+      const [ax, az, ay] = posts[k], [bx, bz, by] = posts[k + 1];
+      if (Math.hypot(bx - ax, bz - az) > 2.2) continue;
+      for (const h of [0.38, 0.72]) {
+        const y0 = ay + h, y1 = by + h;
+        props.quad(
+          new V3(ax - CX, y0, az - CZ), new V3(bx - CX, y1, bz - CZ),
+          new V3(bx - CX, y1 + 0.06, bz - CZ), new V3(ax - CX, y0 + 0.06, az - CZ), wood,
+        );
+        props.quad(
+          new V3(ax - CX, y0 + 0.06, az - CZ), new V3(bx - CX, y1 + 0.06, bz - CZ),
+          new V3(bx - CX, y1, bz - CZ), new V3(ax - CX, y0, az - CZ), wood,
+        );
+      }
     }
     n++;
   }
@@ -939,7 +1044,7 @@ function buildSkyline(props) {
 function glowTexture() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(255,226,170,0.95)'); gr.addColorStop(0.25, 'rgba(242,179,94,0.55)'); gr.addColorStop(1, 'rgba(242,179,94,0)');
+  gr.addColorStop(0, 'rgba(255,226,170,0.72)'); gr.addColorStop(0.18, 'rgba(242,179,94,0.38)'); gr.addColorStop(0.55, 'rgba(242,179,94,0.12)'); gr.addColorStop(1, 'rgba(242,179,94,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -958,22 +1063,33 @@ function addWarmLights(scene, warmPanes, porchLights, A1) {
     const g = new THREE.BufferGeometry(); const [a, b, c, d] = corners;
     g.setAttribute('position', new THREE.Float32BufferAttribute([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z], 3));
     scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: WARM, side: THREE.DoubleSide, fog: true })));
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: true }));
     halo.position.copy(haloAt); halo.scale.setScalar(haloSize); scene.add(halo);
     if (pool) {
       const pm = new THREE.Mesh(new THREE.PlaneGeometry(pool.r * 2, pool.r * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }));
       pm.position.copy(pool.at); scene.add(pm);
     }
   };
+  const warmLights = [];
   for (const corners of warmPanes) {
     const mid = corners[0].clone().add(corners[2]).multiplyScalar(0.5);
-    pane(corners, mid.clone().add(new V3(0, 0, 0.2)), 3.0, null);
+    pane(corners, mid.clone().add(new V3(0, 0, 0.28)), 3.4, null);
+    if (warmLights.length < 10) {
+      const light = new THREE.PointLight(WARM, 1.7, 11, 1.35);
+      light.position.copy(mid).add(new V3(0, 0.05, 0.55));
+      scene.add(light); warmLights.push(light);
+    }
   }
   porchLights.slice(0, 8).forEach((L, i) => {
     const a = new V3(L.x - 0.12, L.y, L.z), b = new V3(L.x + 0.12, L.y, L.z), c = new V3(L.x + 0.12, L.y + 0.28, L.z), d = new V3(L.x - 0.12, L.y + 0.28, L.z);
-    pane([a, b, c, d], new V3(L.x + L.nx * 0.2, L.y + 0.14, L.z + L.nz * 0.2), 1.8, i < 4 ? { at: new V3(L.x + L.nx * 1.5, groundY(L.x, L.z) + 0.05, L.z + L.nz * 1.5), r: 3.0 } : null);
+    pane([a, b, c, d], new V3(L.x + L.nx * 0.28, L.y + 0.14, L.z + L.nz * 0.28), 2.4, i < 4 ? { at: new V3(L.x + L.nx * 1.5, snowY(L.x, L.z) + 0.05, L.z + L.nz * 1.5), r: 3.4 } : null);
     const fx = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.22), new THREE.MeshLambertMaterial({ color: '#2A2622' }));
     fx.position.set(L.x, L.y + 0.14, L.z); scene.add(fx);
+    if (warmLights.length < 14) {
+      const light = new THREE.PointLight(WARM, 1.45, 12, 1.35);
+      light.position.set(L.x + L.nx * 0.7, L.y + 0.12, L.z + L.nz * 0.7);
+      scene.add(light); warmLights.push(light);
+    }
   });
   if (porchLights[0]) A1.porch = [porchLights[0].x, porchLights[0].z];
 
