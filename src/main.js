@@ -353,47 +353,63 @@ function poseArmsWalk(ch, ph, walk, run, idleT) {
     pointM(ch, 'upperarm_' + s, dirFD(a, sg * 0.2)); pointM(ch, 'lowerarm_' + s, dirFD(a + e, sg * 0.1)); pointM(ch, 'hand_' + s, dirFD(a + e * 0.9, sg * 0.06));
   }
 }
-function crouchPelvis(ch, dy) {
+function crouchPelvis(ch, dy, sideX = 0) {
   const b = ch.rig.B.pelvis; if (!b || !ch.rig.restPos) return;
   b.position.copy(ch.rig.restPos.pelvis);
   b.parent.updateWorldMatrix(true, false);
-  const down = new V3(0, -dy, 0).applyQuaternion(b.parent.getWorldQuaternion(new Q()).invert());
-  b.position.add(down); b.updateMatrixWorld(true);
+  const inv = b.parent.getWorldQuaternion(new Q()).invert();
+  b.position.add(new V3(sideX, -dy, 0).applyQuaternion(inv)); b.updateMatrixWorld(true);
+}
+function limitReach(ch, up, lo, target, maxFrac) {
+  const hip = ch.group.worldToLocal(ch.rig.B[up].getWorldPosition(new V3()));
+  const maxD = (ch.rig.len[up] + ch.rig.len[lo]) * maxFrac;
+  const delta = target.clone().sub(hip); const d = delta.length();
+  if (d > maxD && d > 1e-5) target.copy(hip).addScaledVector(delta, maxD / d);
+  return target;
 }
 function posePlayerLegs(ch, ph, loco, run, fwd, side, plant, aim) {
-  const move = clamp(loco, 0, 1) * (1 - 0.8 * plant);
+  const move = clamp(loco, 0, 1) * (1 - 0.92 * plant);
   const fwdW = clamp(fwd, -1, 1), sideW = clamp(side, -1, 1);
   const back = fwdW < -0.12 ? 1 : 0;
-  const stride = (0.23 + 0.13 * run) * move * (back ? 0.72 : 1) * Math.max(0.42, Math.abs(fwdW) + 0.28 * Math.abs(sideW));
-  const liftH = (0.10 + 0.12 * run) * move;
-  const stance = 0.125 + 0.025 * plant + 0.035 * Math.abs(sideW) * move + 0.02 * aim;
+  const fwdAmt = Math.abs(fwdW), sideAmt = Math.abs(sideW);
+  const lateral = sideAmt > fwdAmt + 0.08;
+  const stride = (lateral ? 0.14 : 0.54 + 0.28 * run) * move * (back ? 0.94 : 1) * Math.max(lateral ? 0.35 : 0.30, fwdAmt);
+  const liftH = (lateral ? 0.22 + 0.10 * run : 0.28 + 0.22 * run) * move;
+  const stance = 0.14 + 0.03 * plant + (lateral ? 0.04 : 0.02) * sideAmt * move + 0.02 * aim;
+  const reach = move > 0.12 ? (lateral ? 0.85 : 0.80) - 0.04 * run : 0.95;
   for (const [s, sg, off] of [['l', 1, 0], ['r', -1, Math.PI]]) {
     const swing = Math.sin(ph + off);
     const lift = Math.max(0, Math.cos(ph + off));
-    const z = (back ? -1 : 1) * swing * stride + 0.015;
-    const x = sg * stance + sideW * swing * (0.15 + 0.05 * run) * move;
-    const y = 0.074 + lift * liftH;
-    const foot = new V3(x, y, z);
-    const pole = new V3(sg * 0.16, 0.52, 0.62);
+    const lead = sideW === 0 ? 0.5 : (sg * sideW > 0 ? 1 : 0.18);
+    const z = lateral
+      ? 0.03 + swing * 0.06 * move
+      : (back ? -1 : 1) * swing * stride + 0.04 * move + 0.02;
+    const x = lateral
+      ? sg * stance + sideW * (0.12 + 0.34 * lift * lead + 0.10 * (1 - lift) * (1 - lead) + 0.06 * Math.max(0, swing)) * move
+      : sg * (stance + 0.04 * lift * move);
+    const y = 0.062 + lift * liftH * (lateral && lead < 0.5 ? 0.62 : 1);
+    const foot = limitReach(ch, 'thigh_' + s, 'calf_' + s, new V3(x, y, z), reach);
+    const pole = new V3(sg * (0.36 + 0.14 * lift * move + 0.16 * sideAmt * move), 0.38, 0.58 + 0.12 * (1 - lift) * move);
     ik(ch, 'thigh_' + s, 'calf_' + s, foot, pole);
-    const pitch = -0.12 + 0.38 * lift * move - 0.10 * (1 - lift) * move + 0.04 * plant;
-    pointM(ch, 'foot_' + s, conv(sg * 0.02 + sideW * 0.05 * swing * move, -0.88, pitch));
+    const pitch = -0.04 + 0.58 * lift * move - 0.18 * (1 - lift) * move + 0.05 * plant;
+    pointM(ch, 'foot_' + s, conv(sg * 0.04 + sideW * 0.12 * lift * move, -0.74, pitch));
   }
 }
 function posePlayerArms(ch, ph, loco, run, fwd, side, idleT, plant) {
-  const move = clamp(loco, 0, 1) * (1 - 0.65 * plant);
-  const swingAmp = (0.16 + 0.14 * run) * move * (0.5 + 0.5 * Math.max(Math.abs(fwd), 0.45 * Math.abs(side)));
-  const breathe = Math.sin(idleT * 1.5) * 0.012 * (1 - move);
+  const move = clamp(loco, 0, 1) * (1 - 0.75 * plant);
+  const swingAmp = (0.50 + 0.28 * run) * move * (0.72 + 0.28 * Math.max(Math.abs(fwd), 0.82 * Math.abs(side)));
+  const breathe = Math.sin(idleT * 1.5) * 0.014 * (1 - move);
   for (const [s, sg, off] of [['l', 1, 0], ['r', -1, Math.PI]]) {
-    const swing = -Math.sin(ph + off) * (fwd < -0.12 ? -0.7 : 1);
+    const swing = -Math.sin(ph + off) * (fwd < -0.12 ? -0.90 : 1);
+    const fwdHand = Math.max(0, swing), backHand = Math.max(0, -swing);
     const hand = new V3(
-      sg * (0.155 + 0.018 * move + 0.025 * Math.abs(side) * move),
-      0.96 + breathe + 0.05 * run * move + 0.03 * Math.max(0, swing) * move,
-      0.10 + swing * swingAmp * 0.85
+      sg * (0.25 + 0.02 * (1 - move) + 0.13 * backHand * move + 0.07 * fwdHand * move + 0.05 * Math.abs(side) * move),
+      1.04 + breathe + 0.17 * fwdHand * move + 0.11 * run * move - 0.07 * backHand * move,
+      0.02 + swing * swingAmp
     );
-    const pole = new V3(sg * 0.36, 1.14 - 0.03 * run * move, -0.14 - 0.05 * run * move);
-    rotLocal(ch, 'clavicle_' + s, ZAX, sg * (0.03 + 0.025 * move));
-    ik(ch, 'upperarm_' + s, 'lowerarm_' + s, hand, pole);
+    const pole = new V3(sg * (0.52 + 0.12 * backHand * move + 0.06 * move), 1.12 - 0.05 * run * move, -0.08 - 0.22 * backHand * move - 0.10 * run * move);
+    rotLocal(ch, 'clavicle_' + s, ZAX, sg * (0.06 + 0.06 * move + 0.05 * backHand * move));
+    ik(ch, 'upperarm_' + s, 'lowerarm_' + s, limitReach(ch, 'upperarm_' + s, 'lowerarm_' + s, hand, 0.86), pole);
     const elbow = ch.group.worldToLocal(ch.rig.B['lowerarm_' + s].getWorldPosition(new V3()));
     pointM(ch, 'hand_' + s, hand.clone().sub(elbow).normalize());
   }
@@ -704,17 +720,18 @@ function updatePlayer(dt, pad) {
   if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { const need = 12 - player.ammo, take = Math.min(need, player.reserve); player.ammo += take; player.reserve -= take; } }
   // animation from actual ground speed
   const walk = clamp(gaitSpeed / 1.7, 0, 1), runA = clamp((gaitSpeed - 1.7) / 2.6, 0, 1);
-  const cycle = lerp(1.42, 2.15, runA);
+  const cycle = lerp(1.48, 1.92, runA);
   if (gaitSpeed > 0.08) player.ph += (dt * gaitSpeed / cycle) * Math.PI * 2;
   player.idleT += dt;
   const g = player.group; g.position.copy(player.pos); g.rotation.set(0, player.heading, 0); g.updateMatrixWorld(true);
   const rig = player.rig; resetRig(rig); g.updateMatrixWorld(true);
   const loco = clamp(walk + runA, 0, 1);
-  crouchPelvis(player, 0.032 + 0.040 * loco + 0.026 * runA + 0.020 * player.aimT + 0.008 * player.plant);
+  const bob = (0.020 + 0.018 * runA) * loco * Math.abs(Math.sin(player.ph));
+  crouchPelvis(player, 0.054 + 0.072 * loco + 0.040 * runA + 0.024 * player.aimT + 0.010 * player.plant + bob, player.locoS * 0.060 * loco);
   g.updateMatrixWorld(true);
-  rotLocal({ rig, group: g }, 'spine_01', XAX, ((6 + 10 * runA) * Math.PI) / 180 * loco * Math.max(0.15, player.locoF));
-  rotLocal({ rig, group: g }, 'spine_01', ZAX, Math.sin(player.ph) * 0.045 * loco);
-  rotLocal({ rig, group: g }, 'spine_02', YAX, -Math.sin(player.ph) * 0.07 * loco);
+  rotLocal({ rig, group: g }, 'spine_01', XAX, ((10 + 14 * runA) * Math.PI) / 180 * loco * Math.max(0.25, Math.abs(player.locoF)));
+  rotLocal({ rig, group: g }, 'spine_01', ZAX, Math.sin(player.ph) * 0.08 * loco - player.locoS * 0.14 * loco);
+  rotLocal({ rig, group: g }, 'spine_02', YAX, -Math.sin(player.ph) * 0.14 * loco);
   rotLocal({ rig, group: g }, 'spine_01', XAX, Math.sin(player.idleT * 1.5) * 0.012 * (1 - loco));
   posePlayerLegs(player, player.ph, loco, runA, player.locoF, player.locoS, player.plant, player.aimT);
   posePlayerArms(player, player.ph, loco, runA, player.locoF, player.locoS, player.idleT, player.plant);
