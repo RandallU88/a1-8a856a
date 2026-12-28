@@ -38,6 +38,7 @@
   <div id="interaction" class="hidden"><kbd>E</kbd><span id="interactionText"></span></div>
   <div id="subtitle" class="hidden"><b id="speaker"></b><p id="speech"></p></div>
   <div id="controlHint"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Sprint <kbd>C</kbd> Crouch <kbd>Space</kbd> Dodge <kbd>Esc</kbd> Pause</div>
+  <div id="lookHint" class="hidden">Click canvas to lock mouse, or drag to look</div>
 </div>
 <div id="dmg"></div>
 <div id="toast" role="status"></div>
@@ -88,8 +89,14 @@
     <div class="eyebrow">AREA 1 · BEYOND THE WALLS</div>
     <h2 class="panelTitle">Settings</h2>
     <div class="settingsGrid">
-      <label for="quality">Graphics</label>
-      <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select>
+      <label for="quality">Graphics <small>Medium is recommended on Mac Mini / Intel GPUs</small></label>
+      <select id="quality">
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+        <option value="ultra">Ultra</option>
+        <option value="performance">Performance (Mac / Integrated)</option>
+      </select>
       <label for="difficulty">Difficulty <small>Applies to a new game</small></label>
       <select id="difficulty"><option value="story">Story</option><option value="normal">Survivor</option><option value="hard">Hard winter</option></select>
       <label for="sensitivity">Mouse sensitivity <output id="sensitivityOut"></output></label><input id="sensitivity" type="range" min="0.2" max="2.5" step="0.1">

@@ -46,8 +46,9 @@ const hemi = new THREE.HemisphereLight(0xc9d3dc, 0x8a96a4, 1.32); scene.add(hemi
 const sun = new THREE.DirectionalLight(0xc5d2de, 0.88);
 const SUN_DIR = new V3(-0.62, 0.26, 0.64).normalize();
 sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 130;
+const sc = sun.shadow.camera; sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 110;
 scene.add(sun, sun.target);
+renderer.shadowMap.autoUpdate = false;
 const fill = new THREE.DirectionalLight(0x9aabbc, 0.24); fill.position.set(0.4, 0.22, -0.6); scene.add(fill);
 
 // sky dome: overcast blue-grey with a pale dawn band on the horizon
@@ -73,11 +74,12 @@ const storage = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   remove(k) { try { localStorage.removeItem(k); } catch (e) {} },
 };
-const defaults = { quality: 'high', difficulty: 'normal', sensitivity: 1, fov: 65, volume: 0.7, music: 0.5, invertY: false, shake: true, showFps: false };
+const defaults = { quality: 'medium', difficulty: 'normal', sensitivity: 1, fov: 65, volume: 0.7, music: 0.5, invertY: false, shake: true, showFps: false };
 const settings = Object.assign({}, defaults, storage.get('a1desktop.settings', {}));
 const sound = new Sound();
 let visuals = null, campaign = null, nav = null;
 let mouseHeld = false, flashlightOn = false, shake = 0, meleeCd = 0, modalReturn = null;
+let gpuIntegrated = false, autoQualityDone = false, bootFpsAcc = 0, bootFpsN = 0, shadowClock = 0;
 let weaponModels = [];
 let difficultyId = settings.difficulty;
 const diff = () => DIFFICULTY[difficultyId] || DIFFICULTY.normal;
@@ -295,16 +297,40 @@ function spawnSpecial(kind) {
 function alertAll() { for (const z of zombies) if (z.state !== 'dead') z.alert = true; }
 
 // ---------------------------------------------------------------- input
-const keys = {}; let mouseDX = 0, mouseDY = 0, mouseAim = false, wantFire = false, wantReload = false, locked = false;
+const keys = {};
+let mouseDX = 0, mouseDY = 0, smoothLookX = 0, smoothLookY = 0;
+let mouseAim = false, wantFire = false, wantReload = false, locked = false;
+let dragLook = false, lockPending = false, ignoreLookUntil = 0, lookHintEl = null, suppressLockShot = false;
 function clearInput() {
   for (const k in keys) keys[k] = false;
-  mouseAim = false; mouseHeld = false; wantFire = false; wantReload = false; mouseDX = mouseDY = 0;
+  mouseAim = false; mouseHeld = false; wantFire = false; wantReload = false;
+  mouseDX = mouseDY = 0; smoothLookX = smoothLookY = 0; dragLook = false; lockPending = false;
   player.fireBuffer = 0;
 }
 function lockPointer() {
-  if (canvas.requestPointerLock) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  if (!canvas.requestPointerLock) return;
+  lockPending = true;
+  try {
+    const r = canvas.requestPointerLock({ unadjustedMovement: true });
+    if (r && typeof r.then === 'function') r.catch(() => { try { canvas.requestPointerLock(); } catch (e2) {} });
+  } catch (e) {
+    try { canvas.requestPointerLock(); } catch (e2) {}
+  }
 }
 function releasePointer() { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); }
+function updateLookHint() {
+  if (!lookHintEl) lookHintEl = $('lookHint');
+  if (!lookHintEl) return;
+  const show = A1.state === 'play' && !locked;
+  lookHintEl.classList.toggle('hidden', !show);
+}
+function ingestLookDelta(dx, dy) {
+  if (performance.now() < ignoreLookUntil) return;
+  // Reject abnormal spikes (macOS acceleration / window focus jumps).
+  if (Math.abs(dx) > 80 || Math.abs(dy) > 80) return;
+  mouseDX += dx;
+  mouseDY += dy;
+}
 addEventListener('keydown', (e) => {
   if (!A1.ready) return;
   const c = e.code;
@@ -342,44 +368,102 @@ addEventListener('keydown', (e) => {
   }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('blur', () => { clearInput(); if (A1.state === 'play') pauseGame(); });
+addEventListener('blur', () => { clearInput(); if (A1.state === 'play') pauseGame(); updateLookHint(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && A1.state === 'play') pauseGame(); });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => {
   if (A1.state !== 'play') return;
   sound.init();
-  if (!locked) lockPointer();
+  if (!locked) {
+    lockPointer();
+    dragLook = true;
+    if (e.button === 2) mouseAim = true;
+    // Only the click that tries to acquire pointer lock is suppressed from firing.
+    if (e.button === 0 && suppressLockShot) {
+      suppressLockShot = false;
+      updateLookHint();
+      return;
+    }
+    if (e.button === 0) { wantFire = true; mouseHeld = true; }
+    updateLookHint();
+    return;
+  }
   if (e.button === 0) { wantFire = true; mouseHeld = true; }
   if (e.button === 2) mouseAim = true;
 });
-addEventListener('mouseup', (e) => { if (e.button === 2) mouseAim = false; if (e.button === 0) mouseHeld = false; });
+addEventListener('mouseup', (e) => {
+  if (e.button === 2) mouseAim = false;
+  if (e.button === 0) mouseHeld = false;
+  if (!locked) dragLook = false;
+});
 canvas.addEventListener('wheel', (e) => { if (A1.state === 'play' && Math.abs(e.deltaY) > 0) { e.preventDefault(); cycleWeapon(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
-let lockAt = 0;
-addEventListener('mousemove', (e) => { if (!locked || performance.now() - lockAt < 150) return; mouseDX += clamp(e.movementX || 0, -150, 150); mouseDY += clamp(e.movementY || 0, -150, 150); });
+addEventListener('mousemove', (e) => {
+  if (A1.state !== 'play') return;
+  if (locked) {
+    ingestLookDelta(e.movementX || 0, e.movementY || 0);
+    return;
+  }
+  // Pointer-lock fallback (macOS Safari file://): drag-to-look while button held.
+  if (dragLook || (e.buttons & 1) || (e.buttons & 2)) {
+    dragLook = true;
+    ingestLookDelta(e.movementX || 0, e.movementY || 0);
+  }
+});
 document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === canvas; lockAt = performance.now();
-  if (!locked) { mouseHeld = false; mouseAim = false; }
-  if (!locked && A1.state === 'play' && A1.everLocked) pauseGame();
-  if (locked) A1.everLocked = true;
+  const was = locked;
+  locked = document.pointerLockElement === canvas;
+  ignoreLookUntil = performance.now() + (locked ? 120 : 0);
+  lockPending = false;
+  if (locked) {
+    A1.everLocked = true;
+    dragLook = false;
+    mouseDX = mouseDY = 0;
+    smoothLookX = smoothLookY = 0;
+  } else {
+    mouseHeld = false;
+    // Stay in drag-look mode instead of pausing — Safari/file:// often refuses lock.
+    if (was && A1.state === 'play') dragLook = false;
+  }
+  updateLookHint();
+});
+document.addEventListener('pointerlockerror', () => {
+  lockPending = false;
+  dragLook = true;
+  updateLookHint();
 });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', async (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f || !/\.glb$/i.test(f.name)) return; const buf = await f.arrayBuffer(); try { A1.droppedGLB = buf; await loadPlayer(buf); A1.charSource = 'dropped: ' + f.name; toast('Character loaded: ' + f.name); } catch (err) { toast('Could not load that .glb'); } });
 
 let padPrev = {};
+function stickAxis(v, dead = 0.18) {
+  const a = Math.abs(v);
+  if (a < dead) return 0;
+  const t = (a - dead) / (1 - dead);
+  // Gentle response curve keeps 8BitDo / DualShock aiming controllable.
+  return Math.sign(v) * (t * t * (3 - 2 * t));
+}
 function readPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : []; let gp = null;
   for (const p of pads) if (p && p.connected) { gp = p; break; }
   A1.pad = gp ? gp.id : null; if (!gp) { padPrev = {}; return null; }
-  const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
-  const btn = (i) => !!(gp.buttons[i] && (gp.buttons[i].value > 0.4 || gp.buttons[i].pressed));
-  const out = { mx: dz(gp.axes[0] || 0), my: dz(gp.axes[1] || 0), lx: dz(gp.axes[2] || 0), ly: dz(gp.axes[3] || 0),
-    fire: btn(7), aim: btn(6), reload: btn(2), run: btn(10), start: btn(9), confirm: btn(0),
+  const btn = (i) => !!(gp.buttons[i] && (gp.buttons[i].value > 0.35 || gp.buttons[i].pressed));
+  const trigger = (i) => {
+    const b = gp.buttons[i];
+    if (!b) return false;
+    return b.value > 0.25 || b.pressed;
+  };
+  const out = {
+    mx: stickAxis(gp.axes[0] || 0, 0.16), my: stickAxis(gp.axes[1] || 0, 0.16),
+    lx: stickAxis(gp.axes[2] || 0, 0.14), ly: stickAxis(gp.axes[3] || 0, 0.14),
+    fire: trigger(7), aim: trigger(6), reload: btn(2), run: btn(10) || btn(11),
+    start: btn(9), confirm: btn(0),
     dodge: btn(0), crouch: btn(1), interact: btn(3), prev: btn(4), next: btn(5), melee: btn(11),
-    heal: btn(12), throw: btn(15), light: btn(14), map: btn(8) };
+    heal: btn(12), throw: btn(15), light: btn(14), map: btn(8),
+  };
   out.edges = {};
   for (const k of Object.keys(out)) if (typeof out[k] === 'boolean') out.edges[k] = out[k] && !padPrev[k];
   out.fireEdge = out.edges.fire; out.reloadEdge = out.edges.reload;
-  padPrev = out;
+  padPrev = Object.assign({}, out);
   return out;
 }
 function handlePad(pad) {
@@ -431,20 +515,23 @@ function rayAABB(o, d, b, tMax) { let t0 = 0, t1 = tMax; for (const [oa, da, mn,
 function fovFix(v) { const asp = camera.aspect; return asp >= 1.3 ? v : (2 * Math.atan(Math.tan((v * Math.PI) / 360) * 1.3 / asp) * 180) / Math.PI; }
 const PORTRAIT_TILT = 0.045;
 const IPAD_LAND_AIM_K = 0.66;
+const _camF = new V3(), _camR = new V3(), _camTgt = new V3(), _camLook = new V3(), _camNeg = new V3();
 function camForwardTilt(out, extra) { const p = cam.pitch - extra; return out.set(-Math.sin(cam.yaw) * Math.cos(p), Math.sin(p), -Math.cos(cam.yaw) * Math.cos(p)); }
 function updateCamera(dt) {
-  const a = player.aimT; const f = camForward(new V3());
-  const right = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+  const a = player.aimT; const f = camForward(_camF);
+  const right = _camR.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
   const portrait = TOUCH.supported && camera.aspect < 1;
-  const tgt = player.pos.clone().add(new V3(0, lerp(1.62, 1.5, a) - (player.crouchBlend || 0) * 0.45, 0)).addScaledVector(right, lerp(0.45, 1.35, a) * (portrait ? 0.56 : (TOUCH.supported && camera.aspect < 1.8 ? lerp(1, IPAD_LAND_AIM_K, a) : 1)));
+  const side = lerp(0.45, 1.35, a) * (portrait ? 0.56 : (TOUCH.supported && camera.aspect < 1.8 ? lerp(1, IPAD_LAND_AIM_K, a) : 1));
+  const tgt = _camTgt.copy(player.pos).add(_camLook.set(0, lerp(1.62, 1.5, a) - (player.crouchBlend || 0) * 0.45, 0)).addScaledVector(right, side);
   let dist = lerp(3.8, 2.5, a);
   if (A1.state === 'start') dist = 6.5;
-  for (const hb of HOUSES) { const t = rayAABB(tgt, f.clone().negate(), hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
-  for (const hb of PROP_COLLIDERS) { const t = rayAABB(tgt, f.clone().negate(), hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
+  _camNeg.copy(f).negate();
+  for (const hb of HOUSES) { const t = rayAABB(tgt, _camNeg, hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
+  for (const hb of PROP_COLLIDERS) { const t = rayAABB(tgt, _camNeg, hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
   cam.curDist = dist; camera.position.copy(tgt).addScaledVector(f, -dist);
   const gy = groundY(camera.position.x, camera.position.z) + 0.35; if (camera.position.y < gy) camera.position.y = gy;
-  const fv = portrait ? camForwardTilt(new V3(), PORTRAIT_TILT) : f;
-  camera.lookAt(camera.position.clone().add(fv));
+  const fv = portrait ? camForwardTilt(_camLook, PORTRAIT_TILT) : f;
+  camera.lookAt(_camNeg.copy(camera.position).add(fv));
   if (settings.shake && shake > 0) {
     camera.rotation.z += (Math.random() - 0.5) * shake * 0.025;
     camera.position.y += (Math.random() - 0.5) * shake * 0.04;
@@ -608,7 +695,8 @@ function loadCheckpoint(data) {
 }
 function enterPlay() {
   sound.init(); clearInput();
-  A1.state = 'play'; showScreen(null); lockPointer();
+  suppressLockShot = true;
+  A1.state = 'play'; showScreen(null); lockPointer(); updateLookHint();
 }
 function startGame() {
   if (!A1.ready) return;
@@ -632,7 +720,7 @@ function retry() {
 }
 function pauseGame() {
   if (A1.state !== 'play') return;
-  A1.state = 'paused'; clearInput(); showScreen('pause'); releasePointer();
+  A1.state = 'paused'; clearInput(); showScreen('pause'); releasePointer(); updateLookHint();
   $('restartChapterBtn').textContent = campaign.mode === 'story' ? 'Restart from checkpoint' : 'Restart survival';
   $('quitBtn').textContent = campaign.mode === 'story' ? 'Quit to menu' : 'End survival and quit';
 }
@@ -701,26 +789,53 @@ $('fullscreenBtn').addEventListener('click', () => {
   else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast('Fullscreen is unavailable'));
 });
 
-// quality
+// quality — Low/Medium/Performance skip EffectComposer for integrated GPUs
 const QUALITY = {
-  low: { pr: 0.75, shadow: 0, snow: 1800 },
-  medium: { pr: 1, shadow: 1024, snow: 3500 },
-  high: { pr: 1.5, shadow: 2048, snow: 6500 },
-  ultra: { pr: 2, shadow: 4096, snow: 10000 },
+  low: { pr: 0.75, shadow: 0, snow: 900, shadowInterval: 0, post: false, env: 'low' },
+  performance: { pr: 1, shadow: 512, snow: 1400, shadowInterval: 0.2, post: false, env: 'low' },
+  medium: { pr: 1, shadow: 1024, snow: 2200, shadowInterval: 0.12, post: false, env: 'medium' },
+  high: { pr: 1.25, shadow: 1024, snow: 4200, shadowInterval: 0.05, post: true, env: 'high' },
+  ultra: { pr: 1.5, shadow: 2048, snow: 6500, shadowInterval: 0, post: true, env: 'ultra' },
 };
-let quality = QUALITY[settings.quality] ? settings.quality : 'high';
-function applyQuality(q) {
-  if (!QUALITY[q]) q = 'high';
+let quality = QUALITY[settings.quality] ? settings.quality : 'medium';
+function detectIntegratedGPU() {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    if (!ext) return false;
+    const vendor = String(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) || '');
+    const gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+    A1.gpu = (vendor + ' | ' + gpu).trim();
+    const s = (vendor + ' ' + gpu).toLowerCase();
+    // Real Apple Silicon GPUs are fine; only flag software / Intel UHD-class iGPUs.
+    if (/apple\s+m\d|apple gpu|radeon|geforce|nvidia|amd|adreno|mali|powervr/.test(s) && !/software|swiftshader|llvmpipe|softpipe/.test(s)) return false;
+    return /intel|uhd|iris|hd graphics|swiftshader|llvmpipe|softpipe|microsoft basic|apple software|mesa offscreen|gdi generic/.test(s);
+  } catch (e) { return false; }
+}
+function applyQuality(q, opts = {}) {
+  if (!QUALITY[q]) q = 'medium';
   quality = q; settings.quality = q; const Qs = QUALITY[q];
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Qs.pr));
+  const prCap = gpuIntegrated ? Math.min(Qs.pr, 1) : Qs.pr;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, prCap));
   sun.castShadow = Qs.shadow > 0;
-  if (Qs.shadow) { sun.shadow.mapSize.set(Qs.shadow, Qs.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  if (Qs.shadow) {
+    sun.shadow.mapSize.set(Qs.shadow, Qs.shadow);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    const span = q === 'ultra' ? 28 : q === 'high' ? 24 : 18;
+    sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
+    sc.far = q === 'ultra' ? 130 : 100;
+    sc.updateProjectionMatrix();
+  }
   renderer.shadowMap.enabled = Qs.shadow > 0;
-  scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => (m.needsUpdate = true)); } });
+  renderer.shadowMap.autoUpdate = Qs.shadow > 0 && Qs.shadowInterval === 0;
+  if (Qs.shadow) renderer.shadowMap.needsUpdate = true;
   if (snow) buildSnow(Qs.snow);
-  applyEnvQuality(q);
+  applyEnvQuality(Qs.env || q);
   if (visuals) visuals.setQuality(q);
-  syncSettings(); resize();
+  if (!opts.silent) syncSettings();
+  resize();
+  A1.quality = q;
+  A1.post = !!Qs.post;
 }
 function syncSettings() {
   for (const k of Object.keys(defaults)) {
@@ -889,13 +1004,25 @@ function updatePlayer(dt, pad) {
   let run = keys.ShiftLeft || keys.ShiftRight; let aim = mouseAim || keys.KeyQ || A1.forceAim;
   if (pad) {
     mx += pad.mx; my += pad.my; run = run || pad.run; aim = aim || pad.aim;
-    cam.yaw -= pad.lx * 2.6 * dt * (aim ? 0.55 : 1); cam.pitch -= pad.ly * 1.8 * dt * (aim ? 0.55 : 1);
+    const lookScale = (aim ? 1.55 : 2.85) * settings.sensitivity;
+    const ySign = settings.invertY ? -1 : 1;
+    cam.yaw -= pad.lx * lookScale * dt;
+    cam.pitch -= pad.ly * lookScale * 0.72 * dt * ySign;
     if (pad.fireEdge || (pad.fire && currentWeapon().auto)) wantFire = true;
     if (pad.reloadEdge) wantReload = true;
   }
   player.padX = pad ? pad.mx : 0; player.padY = pad ? pad.my : 0;
-  const sens = (aim ? 0.0013 : 0.0022) * settings.sensitivity;
-  cam.yaw -= mouseDX * sens; cam.pitch -= mouseDY * sens * (settings.invertY ? -1 : 1); mouseDX = mouseDY = 0; cam.pitch = clamp(cam.pitch, -0.75, 0.65);
+  // Light exponential smoothing keeps aim crisp without macOS acceleration spikes.
+  const blend = 1 - Math.exp(-dt * 42);
+  smoothLookX = lerp(smoothLookX, mouseDX, blend);
+  smoothLookY = lerp(smoothLookY, mouseDY, blend);
+  mouseDX = mouseDY = 0;
+  const sens = (aim ? 0.00155 : 0.00255) * settings.sensitivity;
+  cam.yaw -= smoothLookX * sens;
+  cam.pitch -= smoothLookY * sens * (settings.invertY ? -1 : 1);
+  smoothLookX *= 1 - blend;
+  smoothLookY *= 1 - blend;
+  cam.pitch = clamp(cam.pitch, -0.75, 0.65);
   const mag = Math.min(1, Math.hypot(mx, my)); const reloading = player.reloadT > 0;
   if (run && mag > 0.01 && !aim) player.crouch = false;
   if (player.stamina <= 0) player.exhausted = true;
@@ -1156,6 +1283,7 @@ function updateHUD(dt) {
 }
 
 let lastRenderError = false;
+const _padQuiet = { fireEdge: false, reloadEdge: false, edges: {} };
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000; last = now;
@@ -1170,7 +1298,18 @@ function frame(now) {
   for (let i = 0; i < steps; i++) {
     if (A1.state === 'play') {
       gameTime += dt; A1.time += dt;
-      updatePlayer(dt, i === 0 ? pad : pad ? { ...pad, fireEdge: false, reloadEdge: false } : null);
+      let padStep = null;
+      if (pad) {
+        if (i === 0) padStep = pad;
+        else {
+          Object.assign(_padQuiet, pad);
+          _padQuiet.fireEdge = false;
+          _padQuiet.reloadEdge = false;
+          _padQuiet.edges = pad.edges;
+          padStep = _padQuiet;
+        }
+      }
+      updatePlayer(dt, padStep);
       if (A1.state === 'play') { updateZombies(dt); campaign.update(dt); campaign.updateDialogue(dt); }
     }
   }
@@ -1191,14 +1330,39 @@ function frame(now) {
     if (pf.t > 0.4) pf.s.visible = false;
   }
   sun.position.copy(player.pos).addScaledVector(SUN_DIR, 60); sun.target.position.copy(player.pos); sun.target.updateMatrixWorld();
+  const Qs = QUALITY[quality] || QUALITY.medium;
+  if (Qs.shadow > 0 && Qs.shadowInterval > 0) {
+    shadowClock -= elapsed;
+    if (shadowClock <= 0) {
+      shadowClock = Qs.shadowInterval;
+      renderer.shadowMap.needsUpdate = true;
+    }
+  } else if (Qs.shadow > 0 && Qs.shadowInterval === 0) {
+    renderer.shadowMap.needsUpdate = true;
+  }
   visuals.update(playing || A1.state === 'start' ? elapsed : 0, playing, flashlightOn, () => sound.play('step', player.crouch ? 0.35 : player.sprinting ? 1.2 : 0.8));
   let near = 0;
-  for (const z of zombies) if (z.state !== 'dead' && z.alert && z.pos.distanceTo(player.pos) < 15) near++;
+  for (const z of zombies) if (z.state !== 'dead' && z.alert && z.pos.distanceToSquared(player.pos) < 225) near++;
   sound.update(Math.min(1, near / 4), playing);
   try { visuals.render(elapsed); }
   catch (err) {
     if (!lastRenderError) { console.error(err); A1.errors.push(String(err)); lastRenderError = true; }
     renderer.render(scene, camera);
+  }
+  // Auto step-down on sustained low FPS during the first ~2s of play (integrated GPUs).
+  if (!autoQualityDone && playing) {
+    bootFpsAcc += elapsed; bootFpsN++;
+    if (bootFpsAcc >= 2) {
+      autoQualityDone = true;
+      const avg = bootFpsN / bootFpsAcc;
+      A1.bootFps = Math.round(avg * 10) / 10;
+      if (avg < 35 && (quality === 'ultra' || quality === 'high' || quality === 'medium')) {
+        const next = gpuIntegrated || quality === 'medium' ? 'performance' : 'medium';
+        applyQuality(next);
+        toast('Graphics lowered for smoother play (' + Math.round(avg) + ' fps)');
+        settings.showFps = true; syncSettings();
+      }
+    }
   }
   A1.calls = renderer.info.render.calls; A1.tris = renderer.info.render.triangles;
   A1.player = { x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2), hp: player.hp, ammo: player.ammo, reserve: player.reserve, aimT: +player.aimT.toFixed(2), weapon: currentWeapon().id };
@@ -1222,14 +1386,36 @@ A1.horizon = () => { const cam2 = camera; const d = new V3(-Math.sin(cam.yaw), 0
 A1.pause = () => { if (A1.state === 'play') pauseGame(); };
 A1.touchState = () => ({ supported: TOUCH.supported, mx: TOUCH.mx, my: TOUCH.my, run: TOUCH.run, aim: TOUCH.aim, fire: TOUCH.fireHeld });
 A1.setView = (x, z, yaw, pitch) => { player.pos.set(x, snowY(x, z), z); cam.yaw = yaw; cam.pitch = pitch; updateCamera(0); };
-A1.worldInfo = () => ({ tris: A1.worldTris, trees: A1.trees, cars: A1.cars, mailboxes: A1.mailboxes, fences: A1.fences, fps: A1.fps, calls: A1.calls, quality });
+A1.worldInfo = () => ({ tris: A1.worldTris, trees: A1.trees, cars: A1.cars, mailboxes: A1.mailboxes, fences: A1.fences, fps: A1.fps, calls: A1.calls, quality, post: !!(visuals && visuals.usesPost && visuals.usesPost()), locked, integrated: gpuIntegrated, gpu: A1.gpu || null });
+A1.isLocked = () => locked;
+A1.ingestLook = (dx, dy) => ingestLookDelta(dx, dy);
+A1.setDragLook = (v) => { dragLook = !!v; };
+A1.armLockClick = () => { suppressLockShot = true; dragLook = false; };
 
 // ---------------------------------------------------------------- boot
 (async function boot() {
   try {
     resize(); setText($('loadMsg'), 'lm', 'Building the street');
     await new Promise((r) => setTimeout(r, 30));
-    buildWorld(scene, A1, 'high'); SPAWNS = spawnPoints();
+    gpuIntegrated = detectIntegratedGPU();
+    A1.integrated = gpuIntegrated;
+    // Prefer Medium (or Performance on known iGPUs). On integrated GPUs, auto-step High/Ultra down.
+    if (!storage.get('a1desktop.settings')) {
+      quality = gpuIntegrated ? 'performance' : 'medium';
+      settings.quality = quality;
+      if (gpuIntegrated) settings.showFps = true;
+    } else if (!QUALITY[settings.quality]) {
+      quality = 'medium'; settings.quality = 'medium';
+    } else {
+      quality = settings.quality;
+      if (gpuIntegrated && (quality === 'high' || quality === 'ultra')) {
+        quality = 'medium';
+        settings.quality = 'medium';
+        settings.showFps = true;
+      }
+    }
+    const worldQ = (QUALITY[quality] && QUALITY[quality].env) || (gpuIntegrated ? 'medium' : 'medium');
+    buildWorld(scene, A1, worldQ === 'ultra' || worldQ === 'high' ? worldQ : 'medium'); SPAWNS = spawnPoints();
     scene.userData.oldSky = A1.sky;
     setText($('loadMsg'), 'lm', 'Preparing winter lighting');
     visuals = createVisuals({ renderer, scene, camera, sun, hemi, player: Object.assign(player, { flashLight: flashLight }) });
@@ -1253,6 +1439,7 @@ A1.worldInfo = () => ({ tris: A1.worldTris, trees: A1.trees, cars: A1.cars, mail
     A1.ready = true; A1.state = 'start';
     $('loading').classList.add('hidden'); $('startPanel').classList.remove('hidden');
     refreshMenu();
+    if (gpuIntegrated) toast('Mac / integrated GPU profile ready — Medium/Performance recommended');
   } catch (err) {
     console.error(err); A1.errors.push(String(err && err.message || err));
     setText($('loadMsg'), 'lm', 'Could not load: ' + (err && err.message || err));

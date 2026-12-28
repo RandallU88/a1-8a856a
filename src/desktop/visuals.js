@@ -341,7 +341,8 @@ export function createVisuals({ renderer, scene, camera, sun, hemi, player }) {
   }
 
   const size = renderer.getSize(new THREE.Vector2());
-  const target = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: 4 });
+  // MSAA render targets are expensive on Intel UHD — keep samples off; SMAA covers Ultra.
+  const target = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: THREE.HalfFloatType, samples: 0 });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   const ao = new GTAOPass(scene, camera, size.x, size.y);
@@ -380,19 +381,27 @@ export function createVisuals({ renderer, scene, camera, sun, hemi, player }) {
   composer.addPass(grade);
   const smaa = new SMAAPass(); composer.addPass(smaa);
 
-  let quality = 'high', lightTimer = 0;
+  let quality = 'medium', usePost = false, lightTimer = 0;
+  const _flashDir = new THREE.Vector3();
+  const _flashLift = new THREE.Vector3(0, 1.45, 0);
+  const _lightScratch = [];
+  function usesPost(q) { return q === 'high' || q === 'ultra'; }
   function setQuality(q) {
     quality = q;
-    ao.enabled = q === 'high' || q === 'ultra';
-    bloom.enabled = q !== 'low';
+    usePost = usesPost(q);
+    ao.enabled = q === 'ultra';
+    bloom.enabled = q === 'high' || q === 'ultra';
     smaa.enabled = q === 'ultra';
-    grade.uniforms.grain.value = q === 'low' ? 0 : 1;
-    const active = q === 'low' ? 3 : q === 'medium' ? 5 : 8;
-    pool.forEach((l, i) => { l.visible = i < active; });
-    scene.fog.density = q === 'low' ? 0.014 : 0.0105;
+    grade.enabled = usePost;
+    grade.uniforms.grain.value = q === 'ultra' ? 1 : 0.55;
+    const active = q === 'low' || q === 'performance' ? 3 : q === 'medium' ? 5 : q === 'high' ? 6 : 8;
+    pool.forEach((l, i) => { l.visible = i < active; if (i >= active) l.intensity = 0; });
+    scene.fog.density = (q === 'low' || q === 'performance') ? 0.0135 : 0.0105;
     lightTimer = 0;
+    if (usePost) resize();
   }
   function resize() {
+    if (!usePost) return;
     const s = renderer.getSize(new THREE.Vector2());
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(Math.max(1, s.x), Math.max(1, s.y));
@@ -404,37 +413,45 @@ export function createVisuals({ renderer, scene, camera, sun, hemi, player }) {
     sky.position.copy(camera.position);
     lightTimer -= dt;
     if (lightTimer <= 0) {
-      lightTimer = 0.25;
-      const sorted = lights.map((l) => ({ l, d: l.position.distanceToSquared(player.pos) })).sort((a, b) => a.d - b.d);
+      lightTimer = quality === 'ultra' ? 0.18 : 0.28;
+      while (_lightScratch.length < lights.length) _lightScratch.push({ l: null, d: 0 });
+      for (let i = 0; i < lights.length; i++) {
+        _lightScratch[i].l = lights[i];
+        _lightScratch[i].d = lights[i].position.distanceToSquared(player.pos);
+      }
+      _lightScratch.length = lights.length;
+      _lightScratch.sort((a, b) => a.d - b.d);
       pool.forEach((p, i) => {
-        const item = sorted[i];
-        if (!item) { p.intensity = 0; return; }
+        const item = _lightScratch[i];
+        if (!item || !p.visible) { p.intensity = 0; return; }
         p.position.copy(item.l.position); p.color.copy(item.l.color); p.distance = item.l.distance;
         p.userData.base = item.l.intensity;
       });
     }
     pool.forEach((p, i) => {
-      const d = p.position.distanceTo(player.pos);
+      if (!p.visible) { p.intensity = 0; return; }
+      const d = Math.sqrt(p.position.distanceToSquared(player.pos));
       p.intensity = (p.userData.base || 0) * (1 - THREE.MathUtils.smoothstep(d, 35, 60)) * (0.97 + 0.03 * Math.sin(elapsed * 7 + i * 2));
     });
     for (const sm of smoke) {
       const near = sm.c.distanceToSquared(player.pos) < 110 * 110;
-      sm.s.visible = near && quality !== 'low';
+      sm.s.visible = near && quality !== 'low' && quality !== 'performance';
       if (!sm.s.visible) continue;
       const t = (elapsed * 0.12 + sm.offset) % 1;
       sm.s.position.set(sm.c.x + t * 2.8 + Math.sin(t * 5 + sm.offset * 9) * 0.2, sm.c.y + t * 5.5, sm.c.z + t * 0.8);
       sm.s.scale.setScalar(0.5 + t * 2.8);
       sm.s.material.opacity = Math.sin(t * Math.PI) * 0.32;
     }
-    const dir = camera.getWorldDirection(new THREE.Vector3());
-    flashlight.position.copy(player.pos).add(new THREE.Vector3(0, 1.45, 0));
-    flashlight.target.position.copy(flashlight.position).addScaledVector(dir, 15);
+    camera.getWorldDirection(_flashDir);
+    flashlight.position.copy(player.pos).add(_flashLift);
+    flashlight.target.position.copy(flashlight.position).addScaledVector(_flashDir, 15);
     flashlight.intensity = flashOn ? 65 : 0;
     if (playing) addFootprint(onStep);
   }
   function render(dt) {
-    if (quality === 'low') renderer.render(scene, camera);
+    // Low / Medium / Performance: direct render — no EffectComposer, SSAO, or Bloom.
+    if (!usePost) renderer.render(scene, camera);
     else composer.render(dt);
   }
-  return { setQuality, resize, update, render, clearFootprints };
+  return { setQuality, resize, update, render, clearFootprints, usesPost: () => usePost };
 }
