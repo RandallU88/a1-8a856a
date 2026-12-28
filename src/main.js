@@ -4,42 +4,23 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SCENE } from './scene_data.js';
 import { TOUCH } from './touch.js';
+import { CX, CZ, HOUSES, TREE_COLLIDERS, PROP_COLLIDERS, BOUND_R, PALETTE, hData, groundY, snowY, roadX, buildWorld, applyEnvQuality } from './environment.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const A1 = (window.__A1 = { ready: false, state: 'loading', errors: [], fps: 0, frames: 0, kills: 0, shots: 0, hits: 0 });
+{
+  const hideDraft = document.createElement('style');
+  hideDraft.textContent = '#draftTag,html.playing #draftTag{display:none!important}.touch #ammoP{transform:scale(.82);transform-origin:top right}.touch #killsP{transform:scale(.82);transform-origin:top left}';
+  document.head.appendChild(hideDraft);
+  const tag = document.getElementById('draftTag');
+  if (tag) tag.hidden = true;
+}
 
 function b64ToBuf(b64) { const s = atob(b64); const n = s.length; const u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = s.charCodeAt(i); return u.buffer; }
 function rng(seed) { return function () { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
-// ---------------------------------------------------------------- terrain + world data (real street data)
-const { CX, CZ, step: STEP, x0: GX0, z0: GZ0, nx: GNX, nz: GNZ, grid: GRID } = SCENE;
-function hData(x, z) {
-  let fx = x / STEP - GX0, fz = z / STEP - GZ0;
-  fx = clamp(fx, 0, GNX - 1.001); fz = clamp(fz, 0, GNZ - 1.001);
-  const i = fx | 0, j = fz | 0, a = fx - i, b = fz - j;
-  return GRID[j][i] * (1 - a) * (1 - b) + GRID[j][i + 1] * a * (1 - b) + GRID[j + 1][i] * (1 - a) * b + GRID[j + 1][i + 1] * a * b;
-}
-const groundY = (X, Z) => hData(X + CX, Z + CZ);
-const phillips = []; for (const r of SCENE.roads) if (r.name === 'ROAD A') phillips.push(...r.pts);
-phillips.sort((a, b) => a[1] - b[1]);
-function roadX(z) { for (let k = 0; k < phillips.length - 1; k++) { const a = phillips[k], b = phillips[k + 1]; if (a[1] <= z && z <= b[1]) { const t = (z - a[1]) / Math.max(1e-6, b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; } } return 210; }
-function distToRoads(x, z) {
-  let best = 1e9;
-  for (const r of SCENE.roads) { const p = r.pts; for (let k = 0; k < p.length - 1; k++) {
-    const ax = p[k][0], az = p[k][1], bx = p[k + 1][0], bz = p[k + 1][1]; const dx = bx - ax, dz = bz - az; const L = dx * dx + dz * dz || 1;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1); const ex = ax + dx * t - x, ez = az + dz * t - z; best = Math.min(best, ex * ex + ez * ez); } }
-  return Math.sqrt(best);
-}
-// house boxes in world coords
-const HOUSES = SCENE.houses.map((h) => {
-  const [x, z, w, d] = h; const cs = [hData(x, z), hData(x + w, z), hData(x, z + d), hData(x + w, z + d)];
-  const gmin = Math.min(...cs), gmax = Math.max(...cs), rh = (Math.min(w, d) / 2) * 0.55;
-  return { h, minX: x - CX, maxX: x + w - CX, minZ: z - CZ, maxZ: z + d - CZ, minY: gmin - 0.4, maxY: gmax + 4 + rh, gmin, gmax };
-});
-const BOUND_R = 85;
 
 // ---------------------------------------------------------------- renderer
 const canvas = $('c');
@@ -48,230 +29,36 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-const FOG = new THREE.Color('#C9D3DC');
-scene.fog = new THREE.Fog(FOG, 16, 105);
+const FOG = new THREE.Color(PALETTE.fog);
+scene.fog = new THREE.Fog(FOG, 16, 92);
 scene.background = FOG;
 const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 600);
 
-// three.js r155+ lighting divides diffuse by pi, so intensities are scaled to land shadowed snow near #B7C3CF and lit snow near #E9EEF2
-const hemi = new THREE.HemisphereLight(0xc8d1dc, 0x8d98a6, 3.0); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff0dc, 2.0);
-const SUN_DIR = new V3(-0.45, 0.62, 0.6).normalize();
+// Overcast cold winter: shadowed snow near #B7C3CF, lit snow near #E9EEF2, long blue shadows
+const hemi = new THREE.HemisphereLight(0xc9d3dc, 0x8a96a4, 1.32); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xc5d2de, 0.88);
+const SUN_DIR = new V3(-0.62, 0.26, 0.64).normalize();
 sun.castShadow = true; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-const sc = sun.shadow.camera; sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 120;
+const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 130;
 scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0x9aabbc, 0.24); fill.position.set(0.4, 0.22, -0.6); scene.add(fill);
 
-// sky dome
+// sky dome: overcast blue-grey with a pale dawn band on the horizon
 {
   const g = new THREE.SphereGeometry(500, 24, 12); const pos = g.attributes.position; const col = [];
-  const top = new THREE.Color('#9DB0C6'), hor = new THREE.Color('#C9D3DC');
-  for (let i = 0; i < pos.count; i++) { const t = clamp(pos.getY(i) / 500, 0, 1); const c = hor.clone().lerp(top, Math.pow(t, 0.6)); col.push(c.r, c.g, c.b); }
+  const top = new THREE.Color('#8a9aab'), hor = new THREE.Color('#C9D3DC'), dawn = new THREE.Color('#c9c2b6');
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / 500; const t = clamp(y, 0, 1);
+    const c = hor.clone().lerp(top, Math.pow(t, 0.55));
+    if (y < 0.12) c.lerp(dawn, (0.12 - y) / 0.12 * 0.35);
+    col.push(c.r, c.g, c.b);
+  }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
   const sky = new THREE.Mesh(g, m); sky.renderOrder = -10; scene.add(sky); A1.sky = sky;
 }
 
-// ---------------------------------------------------------------- ground texture (snow, cool blue drifts, two-tone roads)
-function makeGroundTexture() {
-  const S = 2048, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
-  const W = (GNX - 1) * STEP, H = (GNZ - 1) * STEP, ox = GX0 * STEP, oz = GZ0 * STEP;
-  const px = (x) => ((x - ox) / W) * S, pz = (z) => ((z - oz) / H) * S, pm = S / W;
-  g.fillStyle = '#F3F6F9'; g.fillRect(0, 0, S, S);
-  const R = rng(7);
-  for (let k = 0; k < 900; k++) { const x = R() * S, y = R() * S, r = 6 + R() * 40; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(168,186,206,0.22)'); gr.addColorStop(1, 'rgba(168,186,206,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
-  for (let k = 0; k < 9000; k++) { g.fillStyle = R() < 0.5 ? 'rgba(255,255,255,0.5)' : 'rgba(190,204,218,0.25)'; g.fillRect(R() * S, R() * S, 2, 2); }
-  const stroke = (w, col, dash) => { g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = col; g.lineWidth = w * pm; g.setLineDash(dash || []);
-    for (const r of SCENE.roads) { g.beginPath(); r.pts.forEach((p, i) => (i ? g.lineTo(px(p[0]), pz(p[1])) : g.moveTo(px(p[0]), pz(p[1])))); g.stroke(); } };
-  // plow banks: shadowed blue outer slope, lit crest
-  stroke(12.2, '#AEBCCC');
-  stroke(11.0, '#E3EAF1');
-  stroke(10.5, '#D3DBE3'); // plowed snow bank edge
-  stroke(7.6, '#7C858F'); // slushy asphalt
-  stroke(6.4, '#68707A');
-  // a pair of faint tire tracks in each lane
-  for (const off of [-2.25, -1.35, 1.35, 2.25]) {
-    g.lineWidth = 0.32 * pm; g.strokeStyle = 'rgba(58,64,73,0.55)';
-    for (const r of SCENE.roads) { g.beginPath(); r.pts.forEach((p, i) => { const q = r.pts[Math.min(i + 1, r.pts.length - 1)], o = r.pts[Math.max(i - 1, 0)]; let dx = q[0] - o[0], dz = q[1] - o[1]; const L = Math.hypot(dx, dz) || 1; const nx = -dz / L, nz = dx / L; const X = px(p[0] + nx * off), Y = pz(p[1] + nz * off); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); }
-  }
-  // light snow dusting streaks on the road
-  for (let k = 0; k < 2500; k++) { g.fillStyle = 'rgba(225,232,239,0.18)'; g.fillRect(R() * S, R() * S, 1 + R() * 3, 1 + R() * 6); }
-  // dark under each house footprint edge (dirty snow)
-  for (const hb of HOUSES) { g.fillStyle = 'rgba(150,165,182,0.35)'; g.fillRect(px(hb.minX + CX) - 4, pz(hb.minZ + CZ) - 4, (hb.maxX - hb.minX) * pm + 8, (hb.maxZ - hb.minZ) * pm + 8); }
-  const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true;
-  return t;
-}
 
-// ---------------------------------------------------------------- geometry accumulator with vertex colours
-class Acc {
-  constructor() { this.p = []; this.c = []; }
-  tri(a, b, c, col) { this.p.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); for (let k = 0; k < 3; k++) this.c.push(col.r, col.g, col.b); }
-  quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
-  mesh(mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals(); g.computeBoundingSphere(); return new THREE.Mesh(g, mat); }
-}
-const P = (x, z, y) => new V3(x - CX, y, z - CZ);
-const C = (h) => new THREE.Color(h);
-
-function buildTerrain() {
-  const pos = [], uv = [], idx = [];
-  for (let j = 0; j < GNZ; j++) for (let i = 0; i < GNX; i++) { const x = (GX0 + i) * STEP, z = (GZ0 + j) * STEP; pos.push(x - CX, GRID[j][i], z - CZ); uv.push(i / (GNX - 1), j / (GNZ - 1)); }
-  for (let j = 0; j < GNZ - 1; j++) for (let i = 0; i < GNX - 1; i++) { const a = j * GNX + i; idx.push(a, a + GNX, a + 1, a + 1, a + GNX, a + GNX + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: makeGroundTexture() })); m.receiveShadow = true; scene.add(m);
-  // outer snow field so the data edge never shows
-  const ring = new THREE.Mesh(new THREE.CircleGeometry(600, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#EEF2F6' }));
-  ring.position.y = Math.min(...GRID.flat()) - 0.6; scene.add(ring);
-}
-
-const WALLS = ['#8A8F94', '#B7A98C', '#8C4B3A', '#6F8196', '#6B4A3A', '#A9A59B'];
-function buildHouses(acc) {
-  const roof = C('#E9EEF5'), ridge = C('#F4F7FB'), trim = C('#5A5650'), win = C('#1B2530'), lit = C('#F2B35E'), door = C('#5A3A28'), chim = C('#6E4B3C');
-  const R = rng(3);
-  for (const hb of HOUSES) {
-    const [x, z, w, d, key] = hb.h; const wall = C(WALLS[key % WALLS.length]);
-    const base = hb.gmin - 0.35, top = hb.gmax + 4.0, rh = (Math.min(w, d) / 2) * 0.55, ov = 0.45;
-    const corners = [[x, z + d], [x + w, z + d], [x + w, z], [x, z]];
-    for (let k = 0; k < 4; k++) { const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4]; acc.quad(P(ax, az, base), P(bx, bz, base), P(bx, bz, top), P(ax, az, top), wall);
-      acc.quad(P(ax, az, base), P(bx, bz, base), P(bx, bz, base + 0.55), P(ax, az, base + 0.55), trim); }
-    if (w >= d) {
-      const zm = z + d / 2; const r0 = P(x - ov, zm, top + rh), r1 = P(x + w + ov, zm, top + rh);
-      acc.quad(P(x - ov, z + d + ov, top - 0.15), P(x + w + ov, z + d + ov, top - 0.15), r1, r0, roof);
-      acc.quad(P(x + w + ov, z - ov, top - 0.15), P(x - ov, z - ov, top - 0.15), r0, r1, roof);
-      acc.tri(P(x, z + d, top), P(x, z, top), P(x, zm, top + rh), wall); acc.tri(P(x + w, z, top), P(x + w, z + d, top), P(x + w, zm, top + rh), wall);
-      acc.quad(P(x - ov, zm + 0.5, top + rh - 0.12), P(x + w + ov, zm + 0.5, top + rh - 0.12), P(x + w + ov, zm, top + rh + 0.06), P(x - ov, zm, top + rh + 0.06), ridge);
-    } else {
-      const xm = x + w / 2; const r0 = P(xm, z + d + ov, top + rh), r1 = P(xm, z - ov, top + rh);
-      acc.quad(P(x - ov, z + d + ov, top - 0.15), P(x - ov, z - ov, top - 0.15), r1, r0, roof);
-      acc.quad(P(x + w + ov, z - ov, top - 0.15), P(x + w + ov, z + d + ov, top - 0.15), r0, r1, roof);
-      acc.tri(P(x + w, z + d, top), P(x, z + d, top), P(xm, z + d, top + rh), wall); acc.tri(P(x, z, top), P(x + w, z, top), P(xm, z, top + rh), wall);
-    }
-    // door + windows on the south face, windows on the other faces
-    const sz = z + d + 0.04, nz = z - 0.04;
-    acc.quad(P(x + w / 2 - 0.55, sz, base + 0.35), P(x + w / 2 + 0.55, sz, base + 0.35), P(x + w / 2 + 0.55, sz, base + 2.3), P(x + w / 2 - 0.55, sz, base + 2.3), door);
-    for (const fx of [0.2, 0.8]) { const wx = x + w * fx, c = R() < 0.18 ? lit : win; acc.quad(P(wx - 0.6, sz, base + 1.5), P(wx + 0.6, sz, base + 1.5), P(wx + 0.6, sz, base + 3), P(wx - 0.6, sz, base + 3), c); }
-    for (const fx of [0.25, 0.75]) { const wx = x + w * fx; acc.quad(P(wx + 0.6, nz, base + 1.5), P(wx - 0.6, nz, base + 1.5), P(wx - 0.6, nz, base + 3), P(wx + 0.6, nz, base + 3), win); }
-    const wz = z + d / 2;
-    acc.quad(P(x - 0.04, wz + 0.6, base + 1.5), P(x - 0.04, wz - 0.6, base + 1.5), P(x - 0.04, wz - 0.6, base + 3), P(x - 0.04, wz + 0.6, base + 3), R() < 0.15 ? lit : win);
-    acc.quad(P(x + w + 0.04, wz - 0.6, base + 1.5), P(x + w + 0.04, wz + 0.6, base + 1.5), P(x + w + 0.04, wz + 0.6, base + 3), P(x + w + 0.04, wz - 0.6, base + 3), win);
-    // chimney
-    const ccx = x + w / 2 + (w >= d ? w * 0.25 : 0), ccz = z + d / 2 + (w >= d ? 0 : -d * 0.2), ht = top + rh + 1.2;
-    const sq = [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]];
-    for (let k = 0; k < 4; k++) { const a = sq[k], b = sq[(k + 1) % 4]; acc.quad(P(ccx + a[0], ccz + a[1], top), P(ccx + b[0], ccz + b[1], top), P(ccx + b[0], ccz + b[1], ht), P(ccx + a[0], ccz + a[1], ht), chim); }
-    acc.quad(P(ccx - 0.45, ccz - 0.45, ht), P(ccx + 0.45, ccz - 0.45, ht), P(ccx + 0.45, ccz + 0.45, ht), P(ccx - 0.45, ccz + 0.45, ht), ridge);
-  }
-}
-
-const TREE_COLLIDERS = [];
-function buildTrees(acc) {
-  const R = rng(11); const green = C('#2D4A35'), green2 = C('#36573F'), snow = C('#EEF2F8'), wood = C('#4B3A30');
-  const cone = (cx, cz, y0, r, h, col, seg = 7) => { const top = new V3(cx, y0 + h, cz); for (let k = 0; k < seg; k++) { const a0 = (2 * Math.PI * k) / seg, a1 = (2 * Math.PI * (k + 1)) / seg; acc.tri(new V3(cx + r * Math.cos(a0), y0, cz + r * Math.sin(a0)), top, new V3(cx + r * Math.cos(a1), y0, cz + r * Math.sin(a1)), col); } };
-  const prism = (a, b, r, seg = 5) => { const d = b.clone().sub(a); d.normalize(); const up = Math.abs(d.y) < 0.9 ? new V3(0, 1, 0) : new V3(1, 0, 0); const u = d.clone().cross(up).normalize(), v = d.clone().cross(u).normalize();
-    for (let k = 0; k < seg; k++) { const a0 = (2 * Math.PI * k) / seg, a1 = (2 * Math.PI * (k + 1)) / seg; const p0 = u.clone().multiplyScalar(Math.cos(a0) * r).addScaledVector(v, Math.sin(a0) * r), p1 = u.clone().multiplyScalar(Math.cos(a1) * r).addScaledVector(v, Math.sin(a1) * r);
-      acc.quad(a.clone().add(p0), a.clone().add(p1), b.clone().addScaledVector(p1, 0.7), b.clone().addScaledVector(p0, 0.7), wood); } };
-  let n = 0;
-  for (const [x, z, ty] of SCENE.trees) {
-    if (distToRoads(x, z) < 7.5) continue;
-    if (HOUSES.some((hb) => x - CX > hb.minX - 1.5 && x - CX < hb.maxX + 1.5 && z - CZ > hb.minZ - 1.5 && z - CZ < hb.maxZ + 1.5)) continue;
-    const X = x - CX, Z = z - CZ, Y = hData(x, z); n++;
-    const hgt = ({ 2: 5.5, 3: 7.5, 4: 9.5, 5: 11.5 }[ty] || 7) * (0.85 + 0.3 * R());
-    TREE_COLLIDERS.push({ x: X, z: Z, r: ty === 2 || ty === 3 ? 0.6 : 0.4 });
-    if (ty === 2 || ty === 3) {
-      prism(new V3(X, Y, Z), new V3(X, Y + hgt * 0.35, Z), 0.22); const rr = hgt * 0.24;
-      for (let k = 0; k < 4; k++) { const y0 = Y + hgt * (0.16 + 0.2 * k); cone(X, Z, y0, rr * (1 - 0.2 * k), hgt * 0.38, k % 2 ? green2 : green); cone(X, Z, y0 + hgt * 0.09, rr * (1 - 0.2 * k) * 0.8, hgt * 0.3, snow); }
-    } else {
-      prism(new V3(X, Y, Z), new V3(X, Y + hgt * 0.62, Z), 0.26);
-      for (let k = 0; k < 5; k++) { const a = R() * 6.28, L = hgt * (0.3 + 0.1 * R()), yb = Y + hgt * (0.38 + 0.08 * k); prism(new V3(X, yb, Z), new V3(X + L * 0.55 * Math.cos(a), yb + L * 0.6, Z + L * 0.55 * Math.sin(a)), 0.11, 4); }
-    }
-  }
-  return n;
-}
-
-function buildPlowBanks(acc) {
-  const crest = C('#EEF2F7'), slope = C('#D5DEE7'), outer = C('#C3CEDA');
-  const STEPZ = 2.0;
-  for (const r of SCENE.roads) {
-    const pts = r.pts; const samples = [];
-    for (let k = 0; k < pts.length - 1; k++) {
-      const a = pts[k], b = pts[k + 1]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); const n = Math.max(1, Math.round(L / STEPZ));
-      for (let i = 0; i < n; i++) { const t = i / n; samples.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / L, (b[1] - a[1]) / L]); }
-    }
-    const last = pts[pts.length - 1], prev = pts[pts.length - 2]; const Ll = Math.hypot(last[0] - prev[0], last[1] - prev[1]); samples.push([last[0], last[1], (last[0] - prev[0]) / Ll, (last[1] - prev[1]) / Ll]);
-    const prof = [[4.05, 0.0], [4.55, 0.5], [5.05, 0.56], [6.1, 0.0]];
-    for (const side of [-1, 1]) {
-      const rows = samples.map(([x, z, dx, dz]) => { const nx = -dz * side, nz = dx * side; return prof.map(([o, h]) => { const px = x + nx * o, pz = z + nz * o; return P(px, pz, hData(px, pz) + h - (h === 0 ? 0.03 : 0)); }); });
-      for (let i = 0; i < rows.length - 1; i++) {
-        const A = rows[i], B = rows[i + 1];
-        if (Math.hypot(samples[i][0] - CX, samples[i][1] - CZ) > 118 && Math.hypot(samples[i + 1][0] - CX, samples[i + 1][1] - CZ) > 118) continue;
-        acc.quad(A[0], B[0], B[1], A[1], slope);
-        acc.quad(A[1], B[1], B[2], A[2], crest);
-        acc.quad(A[2], B[2], B[3], A[3], outer);
-      }
-    }
-  }
-}
-
-function buildRoadProps(acc) {
-  const yellow = C('#D2AE3C'), pole = C('#4A3A2E');
-  const zA = Math.max(phillips[0][1], CZ - 115), zB = Math.min(phillips[phillips.length - 1][1], CZ + 115);
-  for (let z = zA; z < zB; z += 7) {
-    const za = z, zb = z + 3, xa = roadX(za), xb = roadX(zb);
-    for (const off of [-0.14, 0.14]) acc.quad(P(xa + off - 0.06, za, hData(xa, za) + 0.03), P(xa + off + 0.06, za, hData(xa, za) + 0.03), P(xb + off + 0.06, zb, hData(xb, zb) + 0.03), P(xb + off - 0.06, zb, hData(xb, zb) + 0.03), yellow);
-  }
-  for (let z = zA + 6; z < zB; z += 34) {
-    const x = roadX(z) + 8.6, y = hData(x, z), a = P(x, z, y);
-    for (let k = 0; k < 6; k++) { const a0 = (2 * Math.PI * k) / 6, a1 = (2 * Math.PI * (k + 1)) / 6, r = 0.15;
-      acc.quad(a.clone().add(new V3(r * Math.cos(a0), 0, r * Math.sin(a0))), a.clone().add(new V3(r * Math.cos(a1), 0, r * Math.sin(a1))), a.clone().add(new V3(r * 0.75 * Math.cos(a1), 8.2, r * 0.75 * Math.sin(a1))), a.clone().add(new V3(r * 0.75 * Math.cos(a0), 8.2, r * 0.75 * Math.sin(a0))), pole); }
-    const c = a.clone().add(new V3(0, 7.4, 0));
-    acc.quad(c.clone().add(new V3(-1.2, 0, -0.07)), c.clone().add(new V3(1.2, 0, -0.07)), c.clone().add(new V3(1.2, 0.14, -0.07)), c.clone().add(new V3(-1.2, 0.14, -0.07)), pole);
-    acc.quad(c.clone().add(new V3(-1.2, 0.14, -0.07)), c.clone().add(new V3(1.2, 0.14, -0.07)), c.clone().add(new V3(1.2, 0.14, 0.07)), c.clone().add(new V3(-1.2, 0.14, 0.07)), pole);
-    TREE_COLLIDERS.push({ x: a.x, z: a.z, r: 0.3 });
-  }
-}
-
-const WARM = new THREE.Color('#F2B35E');
-function glowTexture() {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
-  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,226,170,0.95)'); gr.addColorStop(0.25, 'rgba(242,179,94,0.55)'); gr.addColorStop(1, 'rgba(242,179,94,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-function poolTexture() {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
-  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(242,179,94,0.55)'); gr.addColorStop(0.5, 'rgba(242,179,94,0.22)'); gr.addColorStop(1, 'rgba(242,179,94,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-function warmPane(corners, haloAt, haloSize, pool) {
-  const g = new THREE.BufferGeometry(); const [a, b, c, d] = corners;
-  g.setAttribute('position', new THREE.Float32BufferAttribute([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z], 3));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: WARM, side: THREE.DoubleSide, fog: true })); scene.add(m);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }));
-  halo.position.copy(haloAt); halo.scale.setScalar(haloSize); scene.add(halo);
-  if (pool) { const pm = new THREE.Mesh(new THREE.PlaneGeometry(pool.r * 2, pool.r * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true })); pm.position.copy(pool.at); scene.add(pm); }
-}
-let glowTex = null, poolTex = null;
-function houseBy(x, z) { return HOUSES.find((hb) => Math.abs(hb.h[0] - x) < 0.2 && Math.abs(hb.h[1] - z) < 0.2); }
-function addWarmLights() {
-  glowTex = glowTexture(); poolTex = poolTexture();
-  // guiding porch light up the road ahead: east-facing wall of the house on the west side of the main road
-  const g1 = houseBy(181.6, 204.1);
-  if (g1) {
-    const [x, z, w, d] = g1.h; const wx = x + w + 0.06, wz = z + d / 2, y0 = g1.gmin + 1.9;
-    warmPane([P(wx, wz - 0.16, y0), P(wx, wz + 0.16, y0), P(wx, wz + 0.16, y0 + 0.34), P(wx, wz - 0.16, y0 + 0.34)], P(wx + 0.25, wz, y0 + 0.17), 1.9,
-      { at: P(wx + 1.6, wz, groundY(wx + 1.6 - CX, wz - CZ) + 0.04), r: 3.2 });
-    const fx = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.4), new THREE.MeshLambertMaterial({ color: '#2A2622' })); fx.position.copy(P(wx + 0.02, wz, y0 + 0.17)); scene.add(fx);
-    A1.porch = [wx - CX, wz - CZ];
-  }
-  const win2 = (hb, fx) => { if (!hb) return; const [x, z, w, d] = hb.h; const wx = x + w * fx, sz = z + d + 0.07, base = hb.gmin - 0.35;
-    warmPane([P(wx - 0.6, sz, base + 1.5), P(wx + 0.6, sz, base + 1.5), P(wx + 0.6, sz, base + 3.0), P(wx - 0.6, sz, base + 3.0)], P(wx, sz + 0.2, base + 2.25), 3.0, null); };
-  win2(houseBy(184.6, 187.6), 0.5);
-  win2(houseBy(226.6, 222.1), 0.5);
-}
-
-function buildWorld() {
-  buildTerrain();
-  const acc = new Acc(); buildHouses(acc); addWarmLights(); const nTrees = buildTrees(acc); buildRoadProps(acc); buildPlowBanks(acc);
-  const m = acc.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  m.castShadow = true; m.receiveShadow = true; scene.add(m);
-  A1.worldTris = acc.p.length / 9; A1.trees = nTrees;
-}
 
 // ---------------------------------------------------------------- falling snow
 let snow = null;
@@ -280,9 +67,9 @@ function buildSnow(count) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 32; const g = cv.getContext('2d'); const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const pos = new Float32Array(count * 3), spd = new Float32Array(count); const R = rng(5);
-  for (let i = 0; i < count; i++) { pos[i * 3] = (R() - 0.5) * 50; pos[i * 3 + 1] = R() * 22; pos[i * 3 + 2] = (R() - 0.5) * 50; spd[i] = 0.7 + R() * 0.9; }
+  for (let i = 0; i < count; i++) { pos[i * 3] = (R() - 0.5) * 50; pos[i * 3 + 1] = R() * 22; pos[i * 3 + 2] = (R() - 0.5) * 50; spd[i] = 0.55 + R() * 0.7; }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({ size: 0.07, map: tex, transparent: true, depthWrite: false, color: 0xffffff, fog: true });
+  const mat = new THREE.PointsMaterial({ size: 0.085, map: tex, transparent: true, depthWrite: false, color: 0xe9eef2, fog: true, opacity: 0.9 });
   const points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points); snow = { points, pos, spd, count };
 }
 function updateSnow(dt, t) {
@@ -497,6 +284,7 @@ function updateCamera(dt) {
   const tgt = player.pos.clone().add(new V3(0, lerp(1.62, 1.5, a), 0)).addScaledVector(right, lerp(0.45, 1.35, a) * (portrait ? 0.56 : (TOUCH.supported && camera.aspect < 1.8 ? lerp(1, IPAD_LAND_AIM_K, a) : 1)));
   let dist = lerp(3.4, 2.5, a);
   for (const hb of HOUSES) { const t = rayAABB(tgt, f.clone().negate(), hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
+  for (const hb of PROP_COLLIDERS) { const t = rayAABB(tgt, f.clone().negate(), hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
   cam.curDist = dist; camera.position.copy(tgt).addScaledVector(f, -dist);
   const gy = groundY(camera.position.x, camera.position.z) + 0.35; if (camera.position.y < gy) camera.position.y = gy;
   const fv = portrait ? camForwardTilt(new V3(), PORTRAIT_TILT) : f;
@@ -507,7 +295,7 @@ function updateCamera(dt) {
 // ---------------------------------------------------------------- game flow
 function resetGame() {
   TOUCH.reset();
-  const sx = roadX(219) - 2.6, sz = 219; player.pos.set(sx - CX, hData(sx, sz), sz - CZ); player.hp = 100; player.ammo = 12; player.reserve = 48; player.reloadT = 0; player.alive = true; player.heading = Math.PI; player.speed = 0;
+  const sx = roadX(219) - 2.6, sz = 219; player.pos.set(sx - CX, snowY(sx - CX, sz - CZ), sz - CZ); player.hp = 100; player.ammo = 12; player.reserve = 48; player.reloadT = 0; player.alive = true; player.heading = Math.PI; player.speed = 0;
   cam.yaw = 0; cam.pitch = -0.15; // chase camera tilted down about 4 degrees (Canvas note)
   A1.kills = 0; A1.shots = 0; A1.hits = 0; A1.time = 0;
   // opening wave: 4 zombies spread out along the road, the rest wait until kills ramp the wave up
@@ -532,7 +320,7 @@ function applyQuality(q) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Qs.pr));
   sun.castShadow = Qs.shadow > 0; if (Qs.shadow) { sun.shadow.mapSize.set(Qs.shadow, Qs.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   renderer.shadowMap.enabled = Qs.shadow > 0; scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => (m.needsUpdate = true)); } });
-  if (snow) buildSnow(Qs.snow); resize();
+  if (snow) buildSnow(Qs.snow); applyEnvQuality(q); resize();
   document.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === q)); setText($('qLabel'), 'q', 'Graphics');
 }
 function cycleQuality() { const order = ['low', 'medium', 'high']; applyQuality(order[(order.indexOf(quality) + 1) % 3]); toast('Graphics: ' + quality); }
@@ -550,6 +338,7 @@ function shoot() {
   const o = camera.position.clone().addScaledVector(d, Math.max(0, (cam.curDist || 0) - 0.3)); // start the ray beside the player so nothing behind him blocks it
   let best = 60, hitZ = null, head = false;
   for (const hb of HOUSES) { const t = rayAABB(o, d, hb, best); if (t < best) best = t; }
+  for (const hb of PROP_COLLIDERS) { const t = rayAABB(o, d, hb, best); if (t < best) best = t; }
   const segHit = (A, Bp, r) => { // ray vs capsule (approx)
     const u = Bp.clone().sub(A), w0 = o.clone().sub(A); const a = d.dot(d), b = d.dot(u), c = u.dot(u), dd = d.dot(w0), e = u.dot(w0); const den = a * c - b * b;
     let sc = den > 1e-8 ? (b * e - c * dd) / den : 0, tc = den > 1e-8 ? (a * e - b * dd) / den : 0; tc = clamp(tc, 0, 1); sc = (b * tc - dd) / a; if (sc < 0) return Infinity;
@@ -578,6 +367,8 @@ function collide(p, r) {
   for (const hb of HOUSES) { const cx = clamp(p.x, hb.minX, hb.maxX), cz = clamp(p.z, hb.minZ, hb.maxZ); const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
     if (d2 < r * r) { if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = cx + (dx / d) * r; p.z = cz + (dz / d) * r; } else { const opts = [[p.x - hb.minX, -1, 0], [hb.maxX - p.x, 1, 0], [p.z - hb.minZ, 0, -1], [hb.maxZ - p.z, 0, 1]].sort((a, b) => a[0] - b[0]); p.x += opts[0][1] * (opts[0][0] + r); p.z += opts[0][2] * (opts[0][0] + r); } } }
   for (const t of TREE_COLLIDERS) { const dx = p.x - t.x, dz = p.z - t.z, rr = r + t.r, d2 = dx * dx + dz * dz; if (d2 < rr * rr && d2 > 1e-8) { const d = Math.sqrt(d2); p.x = t.x + (dx / d) * rr; p.z = t.z + (dz / d) * rr; } }
+  for (const hb of PROP_COLLIDERS) { const cx = clamp(p.x, hb.minX, hb.maxX), cz = clamp(p.z, hb.minZ, hb.maxZ); const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 < r * r) { if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = cx + (dx / d) * r; p.z = cz + (dz / d) * r; } else { const opts = [[p.x - hb.minX, -1, 0], [hb.maxX - p.x, 1, 0], [p.z - hb.minZ, 0, -1], [hb.maxZ - p.z, 0, 1]].sort((a, b) => a[0] - b[0]); p.x += opts[0][1] * (opts[0][0] + r); p.z += opts[0][2] * (opts[0][0] + r); } } }
   const L = Math.hypot(p.x, p.z); if (L > BOUND_R) { p.x *= BOUND_R / L; p.z *= BOUND_R / L; }
 }
 function angLerp(a, b, t) { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * t; }
@@ -604,7 +395,7 @@ function updatePlayer(dt, pad) {
   }
   player.aimT = clamp(player.aimT + ((aim || player.raiseT > 0) && !reloading ? dt * 7 : -dt * 6), 0, 1);
   if (aim || player.raiseT > 0) player.heading = angLerp(player.heading, cam.yaw + Math.PI - 0.035 + BLADE * clamp(player.aimT * 1.5, 0, 1), 1 - Math.exp(-dt * 18));
-  collide(player.pos, 0.35); player.pos.y = groundY(player.pos.x, player.pos.z);
+  collide(player.pos, 0.35); player.pos.y = snowY(player.pos.x, player.pos.z);
   // weapon
   player.fireCd -= dt; player.raiseT -= dt;
   if (wantFire && player.fireCd <= 0) { if (player.aimT < 0.5) player.raiseT = 0.7; shoot(); }
@@ -708,12 +499,14 @@ A1.meshX = () => { player.group.updateMatrixWorld(true); const out = []; const v
 A1.horizon = () => { const cam2 = camera; const d = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)).multiplyScalar(5000).add(camera.position).project(camera); return +(((1 - d.y) / 2) * 100).toFixed(1); };
 A1.pause = () => { if (A1.state === 'play') pauseGame(); };
 A1.touchState = () => ({ supported: TOUCH.supported, mx: TOUCH.mx, my: TOUCH.my, run: TOUCH.run, aim: TOUCH.aim, fire: TOUCH.fireHeld });
+A1.setView = (x, z, yaw, pitch) => { player.pos.set(x, snowY(x, z), z); cam.yaw = yaw; cam.pitch = pitch; updateCamera(0); };
+A1.worldInfo = () => ({ tris: A1.worldTris, trees: A1.trees, cars: A1.cars, mailboxes: A1.mailboxes, fences: A1.fences, fps: A1.fps, calls: A1.calls, quality });
 
 // ---------------------------------------------------------------- boot
 (async function boot() {
   try {
     resize(); setText($('loadMsg'), 'lm', 'Building the street');
-    buildWorld(); SPAWNS = spawnPoints();
+    buildWorld(scene, A1, quality); SPAWNS = spawnPoints();
     setText($('loadMsg'), 'lm', 'Loading the survivor');
     await loadPlayer(await survivorBuffer());
     await loadZombieProto(); for (let i = 0; i < 8; i++) makeZombie(i);
