@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0c1216">
+<title>Area 1: Beyond the Walls — Desktop Edition</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+<canvas id="c" tabindex="0"></canvas>
+<div id="hud" class="hidden">
+  <div id="compass"><div id="compassTrack"></div><span id="compassDir">N</span></div>
+  <section id="objective" class="hudPanel">
+    <div class="eyebrow" id="chapter">ACT I · MASSILLON, OHIO</div>
+    <h2 id="objectiveTitle"></h2>
+    <p id="objectiveText"></p>
+    <div id="holdBar" class="hidden"><i></i></div>
+  </section>
+  <div id="mapWrap"><canvas id="minimap" width="200" height="200"></canvas><div class="mapHint"><kbd>M</kbd> Map</div></div>
+  <div id="waypoint" class="hidden"><span class="diamond"></span><span id="waypointText"></span></div>
+  <section id="vitals" class="hudPanel">
+    <div class="vitalTop"><span class="eyebrow">TRAVELER</span><span><b id="hpNum">100</b> <small>HP</small></span></div>
+    <div class="bar"><i id="hpFill"></i></div>
+    <div class="bar stamina"><i id="staminaFill"></i></div>
+    <div class="inventory"><span><kbd>H</kbd> <b id="medkits">2</b> First aid</span><span><kbd>G</kbd> <b id="bottles">2</b> Bottles</span><span id="stance">Standing</span></div>
+  </section>
+  <section id="weapons" class="hudPanel">
+    <div class="ammoLine"><span id="weaponName">Pistol</span><div><b id="ammoNum">12</b><span id="ammoRes"> / 48</span></div></div>
+    <div id="weaponSlots"></div>
+  </section>
+  <div id="killsP"><span id="kills">0 infected down</span></div>
+  <div id="reticle"></div><div id="hitmark"></div>
+  <div id="reloadMsg"></div>
+  <div id="interaction" class="hidden"><kbd>E</kbd><span id="interactionText"></span></div>
+  <div id="subtitle" class="hidden"><b id="speaker"></b><p id="speech"></p></div>
+  <div id="controlHint"><kbd>WASD</kbd> Move <kbd>Shift</kbd> Sprint <kbd>C</kbd> Crouch <kbd>Space</kbd> Dodge <kbd>Esc</kbd> Pause</div>
+</div>
+<div id="dmg"></div>
+<div id="toast" role="status"></div>
+<div id="fps" class="hidden">0 fps</div>
+
+<div class="screen" id="overlay">
+  <div id="loading"><div class="eyebrow">MASSILLON, OHIO</div><h1>AREA 1</h1><p id="loadMsg">Loading</p></div>
+  <div id="startPanel" class="hidden menu">
+    <div class="eyebrow">A WINTER SURVIVAL STORY</div>
+    <h1>AREA 1</h1>
+    <div class="titleSub">BEYOND THE WALLS</div>
+    <p class="intro">Massillon, Ohio. The cities are sealed.<br>Out here, the cold has taken almost everyone.<br>You are one of the few it couldn't.</p>
+    <nav>
+      <button class="primary hidden" id="continueBtn">Continue <span>Resume saved chapter</span></button>
+      <button class="primary" id="startBtn">New game <span>Play the opening chapter</span></button>
+      <button id="survivalBtn">Survival <span>Survive escalating waves</span></button>
+      <button id="settingsBtn">Settings</button>
+      <button id="controlsBtn">Controls</button>
+    </nav>
+    <div class="menuFooter">DESKTOP EDITION <span>Best survival wave: <b id="bestWave">0</b></span></div>
+  </div>
+</div>
+
+<div class="screen center hidden" id="pause">
+  <div class="panel narrow">
+    <div class="eyebrow">AREA 1 · BEYOND THE WALLS</div>
+    <h2 class="panelTitle">Paused</h2>
+    <nav>
+      <button class="primary" id="resumeBtn">Resume</button>
+      <button id="restartChapterBtn">Restart from checkpoint</button>
+      <button id="pauseSettingsBtn">Settings</button>
+      <button id="pauseControlsBtn">Controls</button>
+      <button id="quitBtn">Save and quit to menu</button>
+    </nav>
+  </div>
+</div>
+
+<div class="screen center hidden" id="mapScreen">
+  <div class="panel mapPanel">
+    <div class="panelHead"><div><div class="eyebrow">MASSILLON, OHIO</div><h2 class="panelTitle">Area 1</h2></div><button id="closeMapBtn">Close <kbd>M</kbd></button></div>
+    <canvas id="fullmap" width="720" height="720"></canvas>
+    <div class="legend"><span class="gold">◆ Objective</span><span class="red">● Infected</span><span class="green">● First aid</span><span>● Supplies</span><span class="blue">● Toby</span><span>↑ North</span></div>
+  </div>
+</div>
+
+<div class="screen center hidden" id="settings">
+  <div class="panel settingsPanel">
+    <div class="eyebrow">AREA 1 · BEYOND THE WALLS</div>
+    <h2 class="panelTitle">Settings</h2>
+    <div class="settingsGrid">
+      <label for="quality">Graphics</label>
+      <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select>
+      <label for="difficulty">Difficulty <small>Applies to a new game</small></label>
+      <select id="difficulty"><option value="story">Story</option><option value="normal">Survivor</option><option value="hard">Hard winter</option></select>
+      <label for="sensitivity">Mouse sensitivity <output id="sensitivityOut"></output></label><input id="sensitivity" type="range" min="0.2" max="2.5" step="0.1">
+      <label for="fov">Field of view <output id="fovOut"></output></label><input id="fov" type="range" min="55" max="90" step="1">
+      <label for="volume">Master volume <output id="volumeOut"></output></label><input id="volume" type="range" min="0" max="1" step="0.05">
+      <label for="music">Music volume <output id="musicOut"></output></label><input id="music" type="range" min="0" max="1" step="0.05">
+      <label for="invertY">Invert mouse Y</label><input id="invertY" type="checkbox">
+      <label for="shake">Camera shake</label><input id="shake" type="checkbox">
+      <label for="showFps">Show frame rate</label><input id="showFps" type="checkbox">
+    </div>
+    <div class="actions"><button id="fullscreenBtn">Toggle fullscreen</button><button class="primary" id="closeSettingsBtn">Done</button></div>
+  </div>
+</div>
+
+<div class="screen center hidden" id="controls">
+  <div class="panel controlsPanel">
+    <div class="eyebrow">AREA 1 · BEYOND THE WALLS</div>
+    <h2 class="panelTitle">Controls</h2>
+    <div class="controlCols">
+      <div><h3>Keyboard and mouse</h3><dl>
+        <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move (arrow keys also work)</dd>
+        <dt><kbd>Mouse</kbd></dt><dd>Look around</dd>
+        <dt><kbd>Shift</kbd></dt><dd>Sprint</dd>
+        <dt><kbd>C</kbd> / <kbd>Ctrl</kbd></dt><dd>Toggle crouch; stay harder to detect</dd>
+        <dt><kbd>Space</kbd></dt><dd>Dodge</dd>
+        <dt><kbd>Left click</kbd></dt><dd>Fire</dd>
+        <dt><kbd>Right click</kbd> / <kbd>Q</kbd></dt><dd>Aim</dd>
+        <dt><kbd>R</kbd></dt><dd>Reload</dd>
+        <dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / <kbd>Wheel</kbd></dt><dd>Switch weapons</dd>
+        <dt><kbd>V</kbd></dt><dd>Quiet melee attack</dd>
+        <dt><kbd>E</kbd></dt><dd>Interact</dd>
+        <dt><kbd>H</kbd></dt><dd>Use first-aid kit</dd>
+        <dt><kbd>G</kbd></dt><dd>Throw bottle to distract infected</dd>
+        <dt><kbd>L</kbd></dt><dd>Toggle flashlight</dd>
+        <dt><kbd>M</kbd> / <kbd>Tab</kbd></dt><dd>Map</dd>
+        <dt><kbd>Esc</kbd> / <kbd>P</kbd></dt><dd>Pause</dd>
+        <dt><kbd>F3</kbd></dt><dd>Frame rate</dd>
+      </dl></div>
+      <div><h3>Controller</h3><dl>
+        <dt><kbd>Left stick</kbd></dt><dd>Move</dd>
+        <dt><kbd>Right stick</kbd></dt><dd>Look</dd>
+        <dt><kbd>RT</kbd> / <kbd>LT</kbd></dt><dd>Fire / aim</dd>
+        <dt><kbd>A</kbd></dt><dd>Dodge</dd>
+        <dt><kbd>B</kbd></dt><dd>Crouch</dd>
+        <dt><kbd>X</kbd></dt><dd>Reload</dd>
+        <dt><kbd>Y</kbd></dt><dd>Interact</dd>
+        <dt><kbd>LB</kbd> / <kbd>RB</kbd></dt><dd>Switch weapon</dd>
+        <dt><kbd>L3</kbd></dt><dd>Sprint</dd>
+        <dt><kbd>R3</kbd></dt><dd>Melee</dd>
+        <dt><kbd>D-pad ↑</kbd></dt><dd>Heal</dd>
+        <dt><kbd>D-pad →</kbd></dt><dd>Throw bottle</dd>
+        <dt><kbd>D-pad ←</kbd></dt><dd>Flashlight</dd>
+        <dt><kbd>Back</kbd></dt><dd>Map</dd>
+        <dt><kbd>Start</kbd></dt><dd>Pause</dd>
+      </dl>
+      <div class="tip"><h3>Staying alive</h3><p>Gunfire attracts infected. Crouch to avoid them, or throw a bottle to draw them away. Runners are fast, Frostbacks absorb heavy damage, and Screamers alert every infected nearby.</p><p>The story saves automatically at each objective.</p></div>
+      </div>
+    </div>
+    <div class="actions"><button class="primary" id="closeControlsBtn">Done</button></div>
+  </div>
+</div>
+
+<div class="screen center hidden" id="over">
+  <div class="panel narrow">
+    <div class="eyebrow">MASSILLON, OHIO</div>
+    <h2 class="panelTitle" id="overTitle">Overrun</h2>
+    <p id="overText" class="endText"></p>
+    <div class="stats"><div><b id="overKills">0</b><span>Infected down</span></div><div><b id="overTime">0</b><span>Time</span></div><div><b id="overAccuracy">0%</b><span>Accuracy</span></div></div>
+    <nav><button class="primary" id="restartBtn">Retry checkpoint</button><button id="overMenuBtn">Main menu</button></nav>
+  </div>
+</div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>

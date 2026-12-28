@@ -378,7 +378,7 @@ function buildTerrain(scene) {
   g.setIndex(idx); g.computeVertexNormals();
   const asphalt = makeAsphaltTex(); asphalt.repeat.set(18, 18);
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: makeGroundTexture() }));
-  m.receiveShadow = true; scene.add(m);
+  m.receiveShadow = true; m.name = 'terrain'; scene.add(m);
   const ring = new THREE.Mesh(new THREE.CircleGeometry(600, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: PALETTE.litSnow }));
   ring.position.y = Math.min(...GRID.flat()) - 0.6; scene.add(ring);
   return asphalt;
@@ -1193,19 +1193,20 @@ export function buildWorld(scene, A1, quality = 'medium') {
   buildPlowBanks(banks);
 
   const add = (mesh, shadow = true) => { mesh.castShadow = shadow; mesh.receiveShadow = true; scene.add(mesh); return mesh; };
-  if (siding.p.length) add(siding.mesh(lambert(makeSidingTex())));
-  if (brick.p.length) add(brick.mesh(lambert(makeBrickTex())));
-  if (roof.p.length) add(roof.mesh(lambert(makeShingleTex())));
-  if (wood.p.length) add(wood.mesh(lambert(makeWoodTex())));
-  if (rust.p.length) add(rust.mesh(lambertC()));
-  add(trim.mesh(lambertC()));
-  add(glass.mesh(lambertC()), false);
-  add(boards.mesh(lambertC()));
-  add(props.mesh(lambertC()));
-  add(trees.mesh(lambertC()));
-  add(banks.mesh(lambertC()), false);
-  add(walks.mesh(lambertC()), false);
-  add(snowM.mesh(lambertC()), false);
+  const named = (name, mesh, shadow = true) => { mesh.name = name; return add(mesh, shadow); };
+  if (siding.p.length) named('siding', siding.mesh(lambert(makeSidingTex())));
+  if (brick.p.length) named('brick', brick.mesh(lambert(makeBrickTex())));
+  if (roof.p.length) named('roof', roof.mesh(lambert(makeShingleTex())));
+  if (wood.p.length) named('wood', wood.mesh(lambert(makeWoodTex())));
+  if (rust.p.length) named('cars', rust.mesh(lambertC()));
+  named('trim', trim.mesh(lambertC()));
+  named('glass', glass.mesh(lambertC()), false);
+  named('boards', boards.mesh(lambertC()));
+  named('props', props.mesh(lambertC()));
+  named('trees', trees.mesh(lambertC()));
+  named('banks', banks.mesh(lambertC()), false);
+  named('walks', walks.mesh(lambertC()), false);
+  named('snow', snowM.mesh(lambertC()), false);
   if (wires.p.length) {
     const wm = wires.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
     wireMesh = add(wm, false); wireMesh.visible = quality !== 'low';

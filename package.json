@@ -6,7 +6,10 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "start": "python3 -m http.server 8731 --directory dist"
+    "start": "python3 -m http.server 8731 --directory dist",
+    "build:desktop": "node scripts/build-desktop.mjs",
+    "start:desktop": "python3 -m http.server 8732 --directory dist-desktop",
+    "package:desktop": "node scripts/build-desktop.mjs && node desktop/package.mjs"
   },
   "engines": {
     "node": ">=18"
