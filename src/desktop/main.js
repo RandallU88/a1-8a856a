@@ -80,6 +80,7 @@ const sound = new Sound();
 let visuals = null, campaign = null, nav = null;
 let mouseHeld = false, flashlightOn = false, shake = 0, meleeCd = 0, modalReturn = null;
 let gpuIntegrated = false, autoQualityDone = false, bootFpsAcc = 0, bootFpsN = 0, shadowClock = 0;
+let recoilKick = 0; // temporary pitch offset; recovers — never changes FOV
 let weaponModels = [];
 let difficultyId = settings.difficulty;
 const diff = () => DIFFICULTY[difficultyId] || DIFFICULTY.normal;
@@ -305,7 +306,7 @@ function clearInput() {
   for (const k in keys) keys[k] = false;
   mouseAim = false; mouseHeld = false; wantFire = false; wantReload = false;
   mouseDX = mouseDY = 0; smoothLookX = smoothLookY = 0; dragLook = false; lockPending = false;
-  player.fireBuffer = 0;
+  player.fireBuffer = 0; recoilKick = 0;
 }
 function lockPointer() {
   if (!canvas.requestPointerLock) return;
@@ -518,12 +519,14 @@ const IPAD_LAND_AIM_K = 0.66;
 const _camF = new V3(), _camR = new V3(), _camTgt = new V3(), _camLook = new V3(), _camNeg = new V3();
 function camForwardTilt(out, extra) { const p = cam.pitch - extra; return out.set(-Math.sin(cam.yaw) * Math.cos(p), Math.sin(p), -Math.cos(cam.yaw) * Math.cos(p)); }
 function updateCamera(dt) {
+  // aimT is intentional ADS only (RMB / Q / pad LT) — firing must never drive this.
   const a = player.aimT; const f = camForward(_camF);
   const right = _camR.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
   const portrait = TOUCH.supported && camera.aspect < 1;
-  const side = lerp(0.45, 1.35, a) * (portrait ? 0.56 : (TOUCH.supported && camera.aspect < 1.8 ? lerp(1, IPAD_LAND_AIM_K, a) : 1));
-  const tgt = _camTgt.copy(player.pos).add(_camLook.set(0, lerp(1.62, 1.5, a) - (player.crouchBlend || 0) * 0.45, 0)).addScaledVector(right, side);
-  let dist = lerp(3.8, 2.5, a);
+  // Gentle ADS: small shoulder ease + short pull-in. Hip-fire keeps the same framing.
+  const side = lerp(0.48, 0.72, a) * (portrait ? 0.56 : (TOUCH.supported && camera.aspect < 1.8 ? lerp(1, IPAD_LAND_AIM_K, a) : 1));
+  const tgt = _camTgt.copy(player.pos).add(_camLook.set(0, lerp(1.62, 1.55, a) - (player.crouchBlend || 0) * 0.45, 0)).addScaledVector(right, side);
+  let dist = lerp(3.75, 3.25, a);
   if (A1.state === 'start') dist = 6.5;
   _camNeg.copy(f).negate();
   for (const hb of HOUSES) { const t = rayAABB(tgt, _camNeg, hb, dist); if (t < dist) dist = Math.max(0.6, t - 0.25); }
@@ -532,11 +535,18 @@ function updateCamera(dt) {
   const gy = groundY(camera.position.x, camera.position.z) + 0.35; if (camera.position.y < gy) camera.position.y = gy;
   const fv = portrait ? camForwardTilt(_camLook, PORTRAIT_TILT) : f;
   camera.lookAt(_camNeg.copy(camera.position).add(fv));
-  if (settings.shake && shake > 0) {
-    camera.rotation.z += (Math.random() - 0.5) * shake * 0.025;
-    camera.position.y += (Math.random() - 0.5) * shake * 0.04;
+  // Recoverable vertical recoil kick (pitch only — never FOV).
+  if (recoilKick !== 0) {
+    camera.rotateX(recoilKick);
+    recoilKick = lerp(recoilKick, 0, 1 - Math.exp(-(dt || 0.016) * 14));
+    if (Math.abs(recoilKick) < 1e-4) recoilKick = 0;
   }
-  const fov = fovFix(lerp(settings.fov + (player.sprinting ? 4 : 0), settings.fov - 15, a)); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (settings.shake && shake > 0) {
+    camera.rotation.z += (Math.random() - 0.5) * shake * 0.012;
+  }
+  // ADS FOV change is small and only while aiming — left click never reaches here via aimT.
+  const fov = fovFix(lerp(settings.fov + (player.sprinting ? 3 : 0), settings.fov - 6, a));
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
 
 // ---------------------------------------------------------------- game flow
@@ -626,7 +636,7 @@ function resetGame(mode = 'story') {
     dodgeT: 0, dodgeCd: 0, medkits: 2, bottles: 2, weapon: 0, fireCd: 0, raiseT: 0, aimT: 0, exhausted: false, meleeT: 0 });
   player.inventory = WEAPONS.map((w, i) => ({ unlocked: i === 0 || mode === 'survival', ammo: w.mag, reserve: w.reserve }));
   player.ammo = player.inventory[0].ammo; player.reserve = player.inventory[0].reserve;
-  cam.yaw = 0; cam.pitch = -0.08;
+  cam.yaw = 0; cam.pitch = -0.08; recoilKick = 0; shake = 0;
   A1.kills = 0; A1.shots = 0; A1.hits = 0; A1.time = 0; A1.headshots = 0;
   campaign.reset(mode); nav.reset();
   const starts = [[204.5, 190], [211.5, 181], [200.5, 166], [219, 174]];
@@ -890,8 +900,12 @@ function buildWeaponModels() {
     g.visible = false; scene.add(g); weaponModels.push(g);
   }
 }
+function gunPoseT() {
+  // Animation blend for raising the weapon — independent of camera ADS (aimT).
+  return Math.max(player.aimT, player.raiseT > 0 ? clamp(player.raiseT * 3.5, 0, 1) : 0);
+}
 function updateWeaponModels() {
-  const aiming = player.aimT > 0.35;
+  const aiming = gunPoseT() > 0.35;
   if (pistolMesh) pistolMesh.visible = aiming && player.weapon === 0;
   if (holsterMesh) holsterMesh.visible = !aiming || player.weapon !== 0;
   weaponModels.forEach((m, i) => {
@@ -902,65 +916,142 @@ function updateWeaponModels() {
   });
 }
 
-function shoot() {
-  if (A1.state !== 'play' || !player.alive) return;
-  if (player.reloadT > 0 || player.dodgeT > 0) return;
-  const w = currentWeapon();
-  if (player.ammo <= 0) { if (player.reserve > 0) startReload(); else { toast('Out of ammo — find supplies or use melee (V)'); sound.play('empty'); player.fireCd = 0.4; } return; }
-  player.ammo--; player.fireCd = w.cooldown; player.raiseT = 0.7; A1.shots++;
-  const spread = (player.aimT > 0.8 ? (w.pellets > 1 ? w.spread * 0.8 : 0.002) : w.spread) * (player.crouch ? 0.7 : 1);
-  const base = camForward(new V3());
-  let anyHit = false, anyHead = false, lastPoint = null;
-  const damage = new Map();
-  for (let pellet = 0; pellet < w.pellets; pellet++) {
-    const d = base.clone(); d.x += (Math.random() - 0.5) * spread; d.y += (Math.random() - 0.5) * spread; d.z += (Math.random() - 0.5) * spread * 0.3; d.normalize();
-    const o = camera.position.clone().addScaledVector(d, Math.max(0, (cam.curDist || 0) - 0.3));
-    let best = w.range, hitZ = null, head = false;
-    for (const hb of HOUSES) { const t = rayAABB(o, d, hb, best); if (t < best) best = t; }
-    for (const hb of PROP_COLLIDERS) { const t = rayAABB(o, d, hb, best); if (t < best) best = t; }
+const _aimO = new V3(), _aimD = new V3(), _aimHit = new V3(), _muzzle = new V3(), _shotD = new V3(), _ndc = new V3();
+/** Screen-center crosshair ray in world space (Retina-safe via camera matrices). */
+function crosshairRay(origin, dir) {
+  // NDC (0,0) is the CSS/screen center where #reticle sits — works at any pixelRatio.
+  _ndc.set(0, 0, 0.5).unproject(camera);
+  origin.copy(camera.position);
+  dir.copy(_ndc).sub(camera.position).normalize();
+  return dir;
+}
+function rayWorldHit(o, d, maxRange, opts = {}) {
+  let best = maxRange, hitZ = null, head = false;
+  if (!opts.skipWorld) {
+    for (const hb of HOUSES) { const t = rayAABB(o, d, hb, best); if (t < best) { best = t; hitZ = null; head = false; } }
+    for (const hb of PROP_COLLIDERS) { const t = rayAABB(o, d, hb, best); if (t < best) { best = t; hitZ = null; head = false; } }
     for (const t of TREE_COLLIDERS) {
       const ox = o.x - t.x, oz = o.z - t.z, a = d.x * d.x + d.z * d.z;
       if (a < 1e-6) continue;
       const b = 2 * (ox * d.x + oz * d.z), c = ox * ox + oz * oz - t.r * t.r;
       const disc = b * b - 4 * a * c;
-      if (disc >= 0) { const hit = (-b - Math.sqrt(disc)) / (2 * a); if (hit >= 0 && hit < best && o.y + d.y * hit < groundY(t.x, t.z) + 5) best = hit; }
+      if (disc >= 0) {
+        const hit = (-b - Math.sqrt(disc)) / (2 * a);
+        if (hit >= 0 && hit < best && o.y + d.y * hit < groundY(t.x, t.z) + 5) { best = hit; hitZ = null; head = false; }
+      }
     }
+    for (let t = 1; t < best; t += 1.5) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      if (y < groundY(x, z)) { best = t; hitZ = null; head = false; break; }
+    }
+  }
+  if (!opts.skipZombies) {
     const segHit = (A, Bp, r) => {
-      const u = Bp.clone().sub(A), w0 = o.clone().sub(A); const a = d.dot(d), b = d.dot(u), c = u.dot(u), dd = d.dot(w0), e = u.dot(w0); const den = a * c - b * b;
-      let sc = den > 1e-8 ? (b * e - c * dd) / den : 0, tc = den > 1e-8 ? (a * e - b * dd) / den : 0; tc = clamp(tc, 0, 1); sc = (b * tc - dd) / a; if (sc < 0) return Infinity;
-      const p1 = o.clone().addScaledVector(d, sc), p2 = A.clone().addScaledVector(u, tc); return p1.distanceTo(p2) < r ? sc : Infinity;
+      const u = Bp.clone().sub(A), w0 = o.clone().sub(A);
+      const a = d.dot(d), b = d.dot(u), c = u.dot(u), dd = d.dot(w0), e = u.dot(w0);
+      const den = a * c - b * b;
+      let sc = den > 1e-8 ? (b * e - c * dd) / den : 0, tc = den > 1e-8 ? (a * e - b * dd) / den : 0;
+      tc = clamp(tc, 0, 1); sc = (b * tc - dd) / a; if (sc < 0) return Infinity;
+      const p1 = o.clone().addScaledVector(d, sc), p2 = A.clone().addScaledVector(u, tc);
+      return p1.distanceTo(p2) < r ? sc : Infinity;
     };
     for (const z of zombies) {
       if (z.state === 'dead' || !z.group.visible) continue; const B = z.rig.B;
       const scale = z.model.scale.x;
-      const hd = B.head.getWorldPosition(new V3()).add(new V3(0, 0.09 * scale, 0)), nk = B.neck_01.getWorldPosition(new V3()), pv = B.pelvis.getWorldPosition(new V3());
-      const fl = B.foot_l.getWorldPosition(new V3()), fr = B.foot_r.getWorldPosition(new V3()), ft = fl.add(fr).multiplyScalar(0.5);
+      const hd = B.head.getWorldPosition(new V3()).add(new V3(0, 0.09 * scale, 0));
+      const nk = B.neck_01.getWorldPosition(new V3()), pv = B.pelvis.getWorldPosition(new V3());
+      const fl = B.foot_l.getWorldPosition(new V3()), fr = B.foot_r.getWorldPosition(new V3());
+      const ft = fl.add(fr).multiplyScalar(0.5);
       const th = segHit(hd, hd, 0.16 * scale); if (th < best) { best = th; hitZ = z; head = true; }
       const tb = segHit(pv, nk, 0.25 * scale); if (tb < best) { best = tb; hitZ = z; head = false; }
       const tl = segHit(ft, pv, 0.2 * scale); if (tl < best) { best = tl; hitZ = z; head = false; }
     }
-    // Stop tracers at the terrain.
-    for (let t = 1; t < best; t += 1.5) {
-      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-      if (y < groundY(x, z)) { best = t; hitZ = null; break; }
-    }
-    const hitP = o.clone().addScaledVector(d, best);
-    if (!lastPoint || hitZ) lastPoint = hitP;
-    if (hitZ) {
-      anyHit = true; anyHead = anyHead || head;
-      const falloff = w.pellets > 1 ? lerp(1, 0.45, clamp((best - 8) / 22, 0, 1)) : 1;
-      const amount = w.damage * (head ? (z.kind === 'frostback' ? 2 : 2.2) : 1) * falloff;
-      const prev = damage.get(hitZ);
-      damage.set(hitZ, { amount: amount + (prev ? prev.amount : 0), head: head || !!(prev && prev.head), dir: d });
-      bloodAt(hitP);
+  }
+  return { t: best, point: o.clone().addScaledVector(d, best), hitZ, head };
+}
+function faceAimNow() {
+  // Snap body toward camera aim so hip-fire never leaves the gun pointing sideways.
+  const blade = BLADE * (player.aimT > 0.35 ? 1 : 0.35);
+  player.heading = cam.yaw + Math.PI - 0.035 + blade;
+  player.group.rotation.set(0, player.heading, 0);
+  player.group.updateMatrixWorld(true);
+}
+function shoot() {
+  if (A1.state !== 'play' || !player.alive) return;
+  if (player.reloadT > 0 || player.dodgeT > 0) return;
+  const w = currentWeapon();
+  if (player.ammo <= 0) { if (player.reserve > 0) startReload(); else { toast('Out of ammo — find supplies or use melee (V)'); sound.play('empty'); player.fireCd = 0.4; } return; }
+  player.ammo--; player.fireCd = w.cooldown;
+  // Raise the gun for animation only — does NOT drive camera ADS / FOV.
+  player.raiseT = Math.max(player.raiseT, 0.55);
+  A1.shots++;
+  faceAimNow();
+  // Refresh aim pose so the muzzle sits on the firing line before we measure it.
+  if (player.rig) {
+    const pose = gunPoseT();
+    if (pose > 0.2) {
+      const saved = UPPER.map((n) => player.rig.B[n] ? player.rig.B[n].quaternion.clone() : null);
+      for (const n of UPPER) if (player.rig.B[n]) player.rig.B[n].quaternion.copy(player.rig.rest[n]);
+      player.group.updateMatrixWorld(true); poseAim(player, cam.pitch);
+      const t = pose * pose * (3 - 2 * pose);
+      UPPER.forEach((n, i) => { if (saved[i]) { const aq = player.rig.B[n].quaternion.clone(); player.rig.B[n].quaternion.copy(saved[i]).slerp(aq, t); } });
+      player.group.updateMatrixWorld(true);
     }
   }
-  const muzzle = player.rig.B.hand_r.getWorldPosition(new V3()).addScaledVector(base, player.weapon ? 0.65 : 0.3).add(new V3(0, 0.04, 0));
-  tracer.geometry.setFromPoints([muzzle, lastPoint]); tracer.visible = true; tracerT = 0.06;
-  flash.position.copy(muzzle); flash.visible = true; flash.material.rotation = Math.random() * 6; flashLight.position.copy(muzzle).addScaledVector(base, 0.4); flashLight.intensity = 5; flashT = 0.06;
+  // 1) Camera → screen-center crosshair → aim point (first hit or far point).
+  crosshairRay(_aimO, _aimD);
+  const aimProbe = rayWorldHit(_aimO, _aimD, w.range, { skipZombies: false });
+  _aimHit.copy(aimProbe.point);
+  // 2) Fire from muzzle toward that aim point (not along body forward / shoulder offset).
+  const hand = player.rig && player.rig.B.hand_r ? player.rig.B.hand_r.getWorldPosition(_muzzle) : _muzzle.copy(player.pos).add(new V3(0, 1.35, 0));
+  _muzzle.copy(hand).addScaledVector(_aimD, player.weapon ? 0.55 : 0.28).add(new V3(0, 0.03, 0));
+  _shotD.copy(_aimHit).sub(_muzzle);
+  if (_shotD.lengthSq() < 1e-6) _shotD.copy(_aimD); else _shotD.normalize();
+
+  const ads = player.aimT > 0.55;
+  const moving = player.speed > 0.45;
+  let spread = ads
+    ? (w.pellets > 1 ? w.spread * 0.4 : 0.0012)
+    : w.spread * (moving ? 1 : 0.45);
+  if (player.crouch) spread *= 0.7;
+  // Keep hip/ADS cone smaller than the reticle — no wild sideways drift.
+  spread = Math.min(spread, ads ? 0.004 : (w.pellets > 1 ? 0.07 : 0.01));
+
+  let anyHit = false, anyHead = false, lastPoint = null;
+  const damage = new Map();
+  for (let pellet = 0; pellet < w.pellets; pellet++) {
+    const d = _shotD.clone();
+    if (spread > 0) {
+      d.x += (Math.random() - 0.5) * spread;
+      d.y += (Math.random() - 0.5) * spread;
+      d.z += (Math.random() - 0.5) * spread * 0.25;
+      d.normalize();
+    }
+    // Hitscan from muzzle toward the crosshair aim point.
+    const hit = rayWorldHit(_muzzle, d, w.range);
+    // Prefer camera-ray zombie hit when muzzle is occluded by the player mesh/shoulder.
+    let use = hit;
+    if ((!hit.hitZ || hit.t < 0.35) && aimProbe.hitZ && pellet === 0 && w.pellets === 1) {
+      use = { t: aimProbe.t, point: aimProbe.point, hitZ: aimProbe.hitZ, head: aimProbe.head };
+    }
+    if (!lastPoint || use.hitZ) lastPoint = use.point;
+    if (use.hitZ) {
+      anyHit = true; anyHead = anyHead || use.head;
+      const falloff = w.pellets > 1 ? lerp(1, 0.45, clamp((use.t - 8) / 22, 0, 1)) : 1;
+      const amount = w.damage * (use.head ? (use.hitZ.kind === 'frostback' ? 2 : 2.2) : 1) * falloff;
+      const prev = damage.get(use.hitZ);
+      damage.set(use.hitZ, { amount: amount + (prev ? prev.amount : 0), head: use.head || !!(prev && prev.head), dir: d });
+      bloodAt(use.point);
+    }
+  }
+  if (!lastPoint) lastPoint = _aimHit;
+  tracer.geometry.setFromPoints([_muzzle.clone(), lastPoint]); tracer.visible = true; tracerT = 0.06;
+  flash.position.copy(_muzzle); flash.visible = true; flash.material.rotation = Math.random() * 6;
+  flashLight.position.copy(_muzzle).addScaledVector(_shotD, 0.4); flashLight.intensity = 5; flashT = 0.06;
   sound.play(w.id);
-  shake = Math.min(1.5, shake + (w.pellets > 1 ? 1 : 0.35));
-  if (settings.shake) cam.pitch = clamp(cam.pitch + w.recoil * (player.aimT > 0.8 ? 0.45 : 0.7), -0.6, 0.5);
+  if (settings.shake) shake = Math.min(0.8, shake + (w.pellets > 1 ? 0.45 : 0.18));
+  // Tiny recoverable vertical kick only — no FOV punch, no permanent pitch drift.
+  recoilKick = Math.min(0.04, recoilKick + w.recoil * (ads ? 0.5 : 0.7));
   for (const z of zombies) {
     if (z.state !== 'dead' && z.pos.distanceTo(player.pos) < w.noise) z.alert = true;
   }
@@ -972,7 +1063,14 @@ function shoot() {
       if (z.state === 'dead' && h.head) A1.headshots++;
     }
   }
-  A1.lastShot = { best: +lastPoint.distanceTo(camera.position).toFixed(2), hit: anyHit, weapon: w.id, aimT: +player.aimT.toFixed(2) };
+  A1.lastShot = {
+    best: +lastPoint.distanceTo(camera.position).toFixed(2),
+    hit: anyHit,
+    weapon: w.id,
+    aimT: +player.aimT.toFixed(2),
+    fov: +camera.fov.toFixed(2),
+    dist: +(cam.curDist || 0).toFixed(2),
+  };
   if (player.ammo === 0 && player.reserve > 0) startReload();
   syncWeapon();
 }
@@ -1044,16 +1142,21 @@ function updatePlayer(dt, pad) {
   player.dodgeCd = Math.max(0, player.dodgeCd - dt);
   meleeCd = Math.max(0, meleeCd - dt); player.meleeT = Math.max(0, player.meleeT - dt);
   player.crouchBlend = lerp(player.crouchBlend, player.crouch ? 1 : 0, 1 - Math.exp(-dt * 12));
-  player.aimT = clamp(player.aimT + ((aim || player.raiseT > 0) && !reloading ? dt * 7 : -dt * 6), 0, 1);
-  if (aim || player.raiseT > 0) player.heading = angLerp(player.heading, cam.yaw + Math.PI - 0.035 + BLADE * clamp(player.aimT * 1.5, 0, 1), 1 - Math.exp(-dt * 18));
+  // Camera ADS only while RMB / Q / pad aim is held — never from left-click / raiseT.
+  player.aimT = clamp(player.aimT + (aim && !reloading ? dt * 8 : -dt * 7), 0, 1);
+  if (aim || player.raiseT > 0) {
+    const blade = BLADE * clamp(Math.max(player.aimT, player.raiseT > 0 ? 0.45 : 0) * 1.5, 0, 1);
+    player.heading = angLerp(player.heading, cam.yaw + Math.PI - 0.035 + blade, 1 - Math.exp(-dt * 18));
+  }
   collide(player.pos, 0.35); player.pos.y = snowY(player.pos.x, player.pos.z);
   player.fireCd -= dt; player.raiseT -= dt;
   if (mouseHeld && currentWeapon().auto) wantFire = true;
-  if (wantFire) player.fireBuffer = 0.25;
-  else player.fireBuffer = Math.max(0, (player.fireBuffer || 0) - dt);
+  if (wantFire) player.fireBuffer = Math.max(player.fireBuffer || 0, 0.35);
+  // Keep the buffer while cooling down so low-FPS / click timing still registers the shot.
   if (player.fireBuffer > 0 && player.fireCd <= 0) {
-    if (player.aimT < 0.5) player.raiseT = 0.7;
     shoot(); player.fireBuffer = 0;
+  } else if (!wantFire && player.fireCd <= 0) {
+    player.fireBuffer = Math.max(0, (player.fireBuffer || 0) - dt);
   }
   wantFire = false; if (wantReload) startReload(); wantReload = false;
   if (player.reloadT > 0) {
@@ -1077,14 +1180,15 @@ function updatePlayer(dt, pad) {
     rotLocal(player, 'spine_01', XAX, 0.25 * c);
   }
   poseArmsWalk(player, player.ph, walk, runA, player.idleT);
-  if (player.aimT > 0.001) {
+  const poseT = gunPoseT();
+  if (poseT > 0.001) {
     const saved = UPPER.map((n) => rig.B[n] ? rig.B[n].quaternion.clone() : null);
     for (const n of UPPER) if (rig.B[n]) rig.B[n].quaternion.copy(rig.rest[n]);
     g.updateMatrixWorld(true); poseAim(player, cam.pitch);
-    const t = player.aimT * player.aimT * (3 - 2 * player.aimT);
+    const t = poseT * poseT * (3 - 2 * poseT);
     UPPER.forEach((n, i) => { if (saved[i]) { const aq = rig.B[n].quaternion.clone(); rig.B[n].quaternion.copy(saved[i]).slerp(aq, t); } });
   }
-  curl(player, 'r', player.aimT > 0.3 ? 0.9 : 0.45, 0.4); curl(player, 'l', player.aimT > 0.3 ? 0.8 : 0.45, 0.4);
+  curl(player, 'r', poseT > 0.3 ? 0.9 : 0.45, 0.4); curl(player, 'l', poseT > 0.3 ? 0.8 : 0.45, 0.4);
   if (reloading) { rotLocal(player, 'hand_l', XAX, Math.sin(player.reloadT * 9) * 0.3); }
   if (player.meleeT > 0) pointM(player, 'upperarm_r', dirFD(1.5, -0.1));
   g.updateMatrixWorld(true); const off = groundRig(player); player.groundOff = lerp(player.groundOff, off, 1 - Math.exp(-dt * 20)); g.position.y = player.pos.y + player.groundOff;
@@ -1371,12 +1475,25 @@ function frame(now) {
 // test helpers (used by the automated checks; harmless in play)
 A1.lookAtZombie = (i = 0) => { const live = zombies.filter((z) => z.state !== 'dead' && z.group.visible); live.sort((a, b) => a.pos.distanceTo(player.pos) - b.pos.distanceTo(player.pos)); const z = A1._target && A1._target.state !== 'dead' ? A1._target : live[i]; if (!z) return false;
   const tgt = z.rig.B.spine_03.getWorldPosition(new V3()); for (let k = 0; k < 6; k++) { updateCamera(0); const d = tgt.clone().sub(camera.position); cam.yaw = Math.atan2(-d.x, -d.z); cam.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); } return true; };
-A1.placeZombieAhead = (dist = 9, side = 0) => { const live = zombies.filter((z) => z.state !== 'dead'); const z = live[0]; const f = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), r = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
-  const X = player.pos.x + f.x * dist + r.x * side, Z = player.pos.z + f.z * dist + r.z * side; placeZombie(z, X, Z); z.speed = 0.3; A1._target = z; return true; };
+A1.placeZombieAhead = (dist = 9, side = 0) => { const live = zombies.filter((z) => z.state !== 'dead'); const z = live[0]; if (!z) return false; const f = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), r = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+  const X = player.pos.x + f.x * dist + r.x * side, Z = player.pos.z + f.z * dist + r.z * side; placeZombie(z, X, Z); z.speed = 0; z.alert = false; A1._target = z; return true; };
 A1._player = player; A1.setHP = (v) => { player.hp = v; }; A1._V3 = V3;
 A1.proj = () => { const out = {}; const W = canvas.clientWidth; for (const n of ['pelvis', 'head', 'spine_03', 'hand_r', 'hand_l', 'upperarm_r', 'upperarm_l']) { const b = player.rig.B[n]; if (!b) continue; const v = b.getWorldPosition(new V3()).project(camera); out[n] = [+((v.x + 1) / 2 * 100).toFixed(1), +((1 - v.y) / 2 * 100).toFixed(1)]; } out.aimT = +player.aimT.toFixed(2); out.heading = +player.heading.toFixed(3); out.yaw = +cam.yaw.toFixed(3); return out; };
 A1.camYP = () => [+cam.yaw.toFixed(4), +cam.pitch.toFixed(4)];
 A1.fire = () => { wantFire = true; };
+A1.camFrame = () => ({ fov: +camera.fov.toFixed(3), dist: +(cam.curDist || 0).toFixed(3), yaw: +cam.yaw.toFixed(4), pitch: +cam.pitch.toFixed(4), aimT: +player.aimT.toFixed(3), raiseT: +player.raiseT.toFixed(3), recoilKick: +recoilKick.toFixed(4) });
+A1.crosshairHit = () => {
+  crosshairRay(_aimO, _aimD);
+  const hit = rayWorldHit(_aimO, _aimD, 80);
+  const p = hit.point.clone().project(camera);
+  return {
+    ndcX: +p.x.toFixed(4), ndcY: +p.y.toFixed(4),
+    screenX: +((p.x + 1) / 2 * 100).toFixed(2),
+    screenY: +((1 - p.y) / 2 * 100).toFixed(2),
+    t: +hit.t.toFixed(2),
+    zombie: !!(hit.hitZ),
+  };
+};
 A1.zombieStates = () => zombies.map((z) => ({ state: z.state, hp: z.hp, d: +z.pos.distanceTo(player.pos).toFixed(1) }));
 A1.setQuality = applyQuality;
 A1.bodyBox = () => { player.group.updateMatrixWorld(true); camera.updateMatrixWorld(true); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = new V3(); player.group.traverse((o) => { if (!o.isMesh && !o.isSkinnedMesh) return; const p = o.geometry.attributes.position; const st = Math.max(1, Math.floor(p.count / 3000)); for (let i = 0; i < p.count; i += st) { if (o.isSkinnedMesh) o.getVertexPosition(i, v); else v.fromBufferAttribute(p, i); v.applyMatrix4(o.matrixWorld).project(camera); const sx = (v.x + 1) / 2 * 100, sy = (1 - v.y) / 2 * 100; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); } }); return { x0: +x0.toFixed(1), x1: +x1.toFixed(1), top: +y0.toFixed(1), bot: +y1.toFixed(1) }; };
